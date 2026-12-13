@@ -30,12 +30,15 @@ npm run prices       # run the DuckDuckGo updater locally (use --limit 5 --dry t
 ```
 
 ## How the game works
-- **Orders**: customers ask for a build (budget and minimum specs scale with the live prices) or bring a broken PC.
-- **Shop**: 73 real parts in 8 categories; the shop warns when a part will not fit your current build.
-- **Bench**: socket, RAM type, form factor, GPU length, cooler height or radiator, M.2 and SATA slots, and PSU wattage are all checked. Power on runs a self-test, benchmark gives a score plus FPS in five games at 1080p/1440p/4K, thermals depend on cooler, case, dust and paste.
-- **Overclock**: every chip is different. Too far crashes, much too far burns the part out.
-- **Repair desk**: diagnostic tools give clues; fix the real fault for 3 stars. Dust and thermal-paste mini-games.
-- **Workshop**: bench, toolkit and rack upgrades; hire technicians for income while you are away; daily bonus; achievements; USD or BDT.
+- **Opening animation** and a start screen, then procedural **music** (4 tracks) and **sound effects**, no audio files needed.
+- **Orders**: builds (with Windows, Wi-Fi and style requests), repairs, VIP and urgent customers. Reputation grows as you deliver.
+- **Shop**: 127 real parts in 13 categories (CPU, board, RAM, GPU, PSU, storage, cooler, case, fans, Wi-Fi card, lighting, thermal paste, operating systems), a part info sheet with price trend and comparison to what you have installed, and a **used market** (cheaper, 1 in 5 is dead, pay to test).
+- **Bench**: socket, RAM type, form factor, GPU length, cooler height or radiator, fan mounts, M.2/SATA slots and PSU wattage are checked. Power on runs a self-test including OS and dead-part detection. Benchmark shows live temperatures, a score and FPS in five games at 1080p/1440p/4K.
+- **Tune and finish**: overclock (can crash or burn parts), thermal paste mini-game, cable management mini-game, RGB colour, sell the PC, move it to the mining room, take it apart.
+- **Repair desk**: 12 faults, 7 diagnostic tools, fix mini-games (dust, paste, screws, cables).
+- **Workshop**: upgrades, staff earning while you are away, mining room, decor, daily quests, achievements, Hall of Fame, market charts.
+- **Settings**: sound and music volumes, track picker, vibration, accent colour, interface size, reduce motion, intro on/off, confirmation prompts, hints, currency (USD/BDT), price feed, save export/import.
+- **Back button**: closes the open window or mini-game first, then steps back through screens, then goes Home. On Home, press back twice to exit.
 
 ## Layout
 `www/` game (plain ES modules) · `www/js/parts.js` catalogue · `compat.js` + `sim.js` engine · `state.js` economy/jobs ·

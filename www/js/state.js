@@ -1,5 +1,5 @@
-import { BY_ID, PARTS, TIERS, SLOTS } from './parts.js';
-import { emptyView, fitReason, invalidSlots, powerDraw, totalRam, totalStorage, hasSSD } from './compat.js';
+import { BY_ID, PARTS, TIERS, SLOTS, MULTI } from './parts.js';
+import { fitReason, invalidSlots, powerDraw, totalRam, totalStorage, hasSSD, styleScore, hasWifi } from './compat.js';
 import { benchmark } from './sim.js';
 
 const KEY = 'rigsmith.save.v1';
@@ -11,22 +11,26 @@ let S;
 export const hash = (...a) => { let h = 2166136261; for (const c of a.join('|')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0); };
 export const rnd = (seed) => { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
 
+export const DEFAULT_SETTINGS = { cur: 'USD', sound: true, music: true, master: 1, musicVol: 0.5, sfxVol: 0.8, track: 'lofi', haptics: true, accent: 'amber', scale: 100, reduceMotion: false, intro: true, confirm: true, hints: true, feed: '' };
 const fresh = () => ({
-  v: 1, money: 1200, xp: 0, day0: Date.now(), lastSeen: Date.now(), uidN: 1,
-  inv: [], build: newBuild(), jobs: [], activeId: null, jobN: 1, boardDay: -99,
-  up: { bench: 0, tool: 0, rack: 0 }, techs: [0, 0, 0],
-  ach: {}, stats: { built: 0, repaired: 0, earned: 0, spent: 0, best: 0, sold: 0, crashes: 0, burned: 0 },
-  daily: { last: '', streak: 0 }, settings: { cur: 'USD', sound: true, feed: '' },
+  v: 2, money: 1200, xp: 0, rep: 20, day0: Date.now(), lastSeen: Date.now(), uidN: 1,
+  inv: [], build: newBuild(), jobs: [], activeId: null, jobN: 1,
+  up: { bench: 0, tool: 0, rack: 0, mine: 0 }, techs: [0, 0, 0], decor: {}, miners: [],
+  ach: {}, quests: { date: '', list: [] }, used: { sold: {}, tested: {} }, hall: [],
+  stats: { built: 0, repaired: 0, earned: 0, spent: 0, best: 0, sold: 0, crashes: 0, burned: 0, bought: 0, boots: 0, pcsSold: 0, stars3: 0, vip: 0 },
+  daily: { last: '', streak: 0 }, settings: { ...DEFAULT_SETTINGS },
   feed: { updated: null, fx: 120, items: {}, hist: {}, source: 'bundled' },
 });
-export const newBuild = () => ({ case: null, mobo: null, cpu: null, cooler: null, gpu: null, psu: null, ram: [], drives: [], pasteQ: 0.85, dust: 0, oc: { cpu: 0, gpu: 0 }, powered: false });
+export const newBuild = () => ({ case: null, mobo: null, cpu: null, cooler: null, gpu: null, psu: null, ram: [], drives: [], fans: [], net: null, rgb: null, os: null, pasteQ: 0.85, tidy: 0, dust: 0, oc: { cpu: 0, gpu: 0 }, powered: false, look: { rgb: '#00e5ff' } });
 
 export function load() {
   try { const raw = localStorage.getItem(KEY); S = raw ? { ...fresh(), ...JSON.parse(raw) } : fresh(); } catch { S = fresh(); }
-  S.build = { ...newBuild(), ...S.build };
-  S.settings = { ...fresh().settings, ...S.settings };
-  S.feed = { ...fresh().feed, ...S.feed };
-  return S;
+  const f = fresh();
+  S.build = { ...newBuild(), ...S.build }; S.build.look = { ...newBuild().look, ...(S.build.look || {}) };
+  S.settings = { ...DEFAULT_SETTINGS, ...S.settings }; S.feed = { ...f.feed, ...S.feed };
+  S.up = { ...f.up, ...S.up }; S.stats = { ...f.stats, ...S.stats }; S.used = { ...f.used, ...S.used }; S.quests = { ...f.quests, ...S.quests };
+  S.decor = S.decor || {}; S.miners = S.miners || []; S.hall = S.hall || []; if (typeof S.rep !== 'number') S.rep = 20;
+  S.v = 2; return S;
 }
 export const get = () => S;
 let saveT;
@@ -36,8 +40,8 @@ export function save(notify = true) {
   if (notify) listeners.forEach(f => f());
 }
 export const exportSave = () => JSON.stringify(S);
-export function importSave(txt) { const o = JSON.parse(txt); if (!o || o.v !== 1 || typeof o.money !== 'number') throw new Error('Not a Rigsmith save'); S = { ...fresh(), ...o }; save(); }
-export function reset() { S = fresh(); save(); }
+export function importSave(txt) { const o = JSON.parse(txt); if (!o || typeof o.money !== 'number') throw new Error('Not a Rigsmith save'); localStorage.setItem(KEY, JSON.stringify(o)); load(); save(); }
+export function reset() { const keep = { ...S.settings }; S = fresh(); S.settings = keep; save(); }
 
 // ---------- time & market ----------
 export const day = () => Math.floor((Date.now() - S.day0) / DAY_MS);
@@ -45,6 +49,8 @@ export const level = () => { let l = 1, x = S.xp; while (x >= need(l)) { x -= ne
 export const need = l => Math.round(90 * Math.pow(l, 1.45));
 export const xpInto = () => { let l = 1, x = S.xp; while (x >= need(l)) { x -= need(l); l++; } return [x, need(l)]; };
 export const maxTier = () => Math.min(7, 1 + Math.floor((level() - 1) / 1.5));
+export const REP_NAMES = ['Unknown', 'Local', 'Trusted', 'Famous', 'Legend'];
+export const repName = () => REP_NAMES[Math.min(4, Math.floor(S.rep / 20))];
 
 const EVENTS = [
   { cat: 'gpu', mult: 1.14, text: 'Graphics card shortage: GPU prices are up' },
@@ -53,104 +59,174 @@ const EVENTS = [
   { cat: 'cpu', mult: 1.1, text: 'New CPU hype pushes processor prices up' },
   { cat: 'psu', mult: 1.08, text: 'Copper costs lift power supply prices' },
   { cat: 'case', mult: 0.9, text: 'Case clearance sale' },
+  { cat: 'fan', mult: 0.85, text: 'Fan sale: airflow for less' },
 ];
-export const marketEvent = (d = day()) => { const w = Math.floor(d / 24); const e = EVENTS[hash('ev', w) % (EVENTS.length + 2)]; return e || null; };
-export const baseUSD = pid => (S.feed.items[pid] && S.feed.items[pid].usd) || BY_ID[pid].price;
+export const marketEvent = (d = day()) => { const w = Math.floor(d / 24); return EVENTS[hash('ev', w) % (EVENTS.length + 2)] || null; };
+export const baseUSD = pid => (S.feed.items[pid] && S.feed.items[pid].usd > 0 ? S.feed.items[pid].usd : BY_ID[pid].price);
 export function priceUSD(pid, d = day()) {
-  const p = BY_ID[pid]; const mood = 1 + (((hash('m', d, pid) % 2001) - 1000) / 1000) * 0.04;
+  const p = BY_ID[pid]; if (p.price === 0) return 0;
+  const mood = 1 + (((hash('m', d, pid) % 2001) - 1000) / 1000) * 0.04;
   const ev = marketEvent(d); const m = ev && ev.cat === p.cat ? ev.mult : 1;
-  return Math.max(5, Math.round(baseUSD(pid) * mood * m));
+  return Math.max(3, Math.round(baseUSD(pid) * mood * m));
 }
-export const sellUSD = it => Math.round(priceUSD(it.pid) * 0.6 * (it.cond / 100));
+export const sellUSD = it => Math.round(priceUSD(it.pid) * (it.bad ? 0.1 : 0.6) * (it.cond / 100));
 export function trend(pid) { const h = S.feed.hist[pid]; if (!h || h.length < 2) return 0; return h[h.length - 1] - h[h.length - 2]; }
-
-export const FX = { USD: 1, BDT: 1 };
 export function fmt(usd) {
+  if (usd === 0) return 'Free';
   if (S.settings.cur === 'BDT') return '৳' + Math.round(usd * S.feed.fx).toLocaleString('en-US');
   return '$' + Math.round(usd).toLocaleString('en-US');
 }
+export const fmt0 = usd => (S.settings.cur === 'BDT' ? '৳' + Math.round(usd * S.feed.fx).toLocaleString('en-US') : '$' + Math.round(usd).toLocaleString('en-US'));
 
-// ---------- money / xp ----------
-export function earn(n, xp = 0) { S.money += n; S.stats.earned += Math.max(0, n); addXp(xp); }
+// ---------- decor (cosmetic + small bonuses) ----------
+export const DECOR = [
+  { id: 'plant', name: 'Desk plant', cost: 120, bonus: '+1 reputation per finished order' },
+  { id: 'poster', name: 'Hardware posters', cost: 300, bonus: 'Tips are 15% bigger' },
+  { id: 'coffee', name: 'Coffee machine', cost: 600, bonus: 'New customers wait 4 days longer' },
+  { id: 'neon', name: 'Neon sign', cost: 900, bonus: '+5% pay on every order' },
+  { id: 'chair', name: 'Ergonomic chair', cost: 1500, bonus: '+10% XP from orders' },
+];
+export const hasDecor = id => !!S.decor[id];
+export function buyDecor(id) { const d = DECOR.find(x => x.id === id); if (!d || S.decor[id]) return false; if (!spend(d.cost)) return fail('Not enough cash'); S.decor[id] = true; sfx('level'); toast(d.name + ' installed', 'good'); save(); return true; }
+
+// ---------- money / xp / reputation ----------
+export function earn(n, xp = 0) { S.money += n; if (n > 0) { S.stats.earned += n; questEvent('earn', n); } addXp(Math.round(xp * (hasDecor('chair') ? 1.1 : 1))); }
 export function addXp(x) { const before = level(); S.xp += x; const after = level(); if (after > before) { toast(`Level ${after}! New customers and parts tiers unlocked`, 'good'); sfx('level'); } }
 export function spend(n) { if (S.money < n) return false; S.money -= n; S.stats.spent += n; return true; }
+export function addRep(n) { const b = Math.floor(S.rep / 20); S.rep = Math.max(0, Math.min(100, S.rep + n)); if (Math.floor(S.rep / 20) > b) toast(`Reputation: ${repName()}! VIP customers notice you`, 'good'); }
 
 // ---------- inventory ----------
 export const rackCap = () => 20 + S.up.rack * 20;
 export const invItem = uid => S.inv.find(i => i.uid === uid);
-export const invPart = uid => { const i = invItem(uid); return i ? BY_ID[i.pid] : null; };
-export function giveItem(pid, cond = 100) { const it = { uid: 'u' + S.uidN++, pid, cond }; S.inv.push(it); return it; }
+const badCache = new Map();
+export const partOf = it => { if (!it) return null; if (!it.bad) return BY_ID[it.pid]; let c = badCache.get(it.uid); if (!c) { c = { ...BY_ID[it.pid], bad: true }; badCache.set(it.uid, c); } return c; };
+export const invPart = uid => partOf(invItem(uid));
+export function giveItem(pid, cond = 100, bad = false) { const it = { uid: 'u' + S.uidN++, pid, cond }; if (bad) it.bad = true; S.inv.push(it); return it; }
 export function buy(pid, qty = 1) {
   const price = priceUSD(pid) * qty;
   if (S.inv.length + qty > rackCap()) return fail('Storage rack is full. Sell parts or upgrade the rack.');
   if (!spend(price)) return fail('Not enough cash');
   for (let i = 0; i < qty; i++) giveItem(pid);
-  sfx('buy'); check(); save(); return true;
+  S.stats.bought += qty; questEvent('buy', qty); sfx('buy'); check(); save(); return true;
 }
 export function sell(uid) {
   const it = invItem(uid); if (!it || isInstalled(uid)) return false;
   earn(sellUSD(it)); S.stats.sold++; S.inv = S.inv.filter(i => i.uid !== uid); sfx('buy'); check(); save(); return true;
 }
-export const isInstalled = uid => { const b = S.build; return SLOTS.some(s => (s === 'ram' || s === 'drive') ? b[s === 'drive' ? 'drives' : s].includes(uid) : b[s] === uid); };
+const key = slot => ({ drive: 'drives', fan: 'fans' }[slot] || slot);
+export const isInstalled = uid => SLOTS.some(s => (MULTI.includes(s) ? S.build[key(s)].includes(uid) : S.build[s] === uid));
+export const buildUids = (b = S.build) => SLOTS.flatMap(s => (MULTI.includes(s) ? b[key(s)] : [b[s]])).filter(Boolean);
+
+// ---------- used market ----------
+export function usedList(d = day()) {
+  for (const k of Object.keys(S.used.sold)) if (+k.split('-')[0] < d - 3) { delete S.used.sold[k]; delete S.used.tested[k]; }
+  const r = rnd(hash('used', d)); const pool = PARTS.filter(p => !['os', 'paste', 'rgb'].includes(p.cat) && p.price >= 15); const out = [];
+  for (let i = 0; i < 8; i++) {
+    const p = pool[Math.floor(r() * pool.length)], cond = Math.round(40 + r() * 55), bad = r() < 0.18;
+    out.push({ id: d + '-' + i, pid: p.id, cond, bad, price: Math.max(5, Math.round(priceUSD(p.id, d) * (0.35 + 0.4 * cond / 100))) });
+  }
+  return out.filter(x => !S.used.sold[x.id]);
+}
+export function buyUsed(id) {
+  const l = usedList().find(x => x.id === id); if (!l) return false;
+  if (S.inv.length + 1 > rackCap()) return fail('Storage rack is full');
+  if (!spend(l.price)) return fail('Not enough cash');
+  giveItem(l.pid, l.cond, l.bad); S.used.sold[id] = 1; S.stats.bought++; questEvent('buy', 1); sfx('buy'); save(); return true;
+}
+export function testUsed(id) { if (S.used.tested[id]) return true; if (!spend(12)) return fail('Not enough cash'); S.used.tested[id] = true; sfx('beep'); save(); return true; }
 
 // ---------- bench ----------
 export function view(b = S.build) {
   const g = u => (u ? invPart(u) : null);
-  return { case: g(b.case), mobo: g(b.mobo), cpu: g(b.cpu), cooler: g(b.cooler), gpu: g(b.gpu), psu: g(b.psu), ram: b.ram.map(g).filter(Boolean), drives: b.drives.map(g).filter(Boolean) };
+  return { case: g(b.case), mobo: g(b.mobo), cpu: g(b.cpu), cooler: g(b.cooler), gpu: g(b.gpu), psu: g(b.psu), ram: b.ram.map(g).filter(Boolean), drives: b.drives.map(g).filter(Boolean), fans: b.fans.map(g).filter(Boolean), net: g(b.net), rgb: g(b.rgb), os: g(b.os) };
 }
-export const viewOfIds = t => { const g = id => (id ? BY_ID[id] : null); return { case: g(t.case), mobo: g(t.mobo), cpu: g(t.cpu), cooler: g(t.cooler), gpu: g(t.gpu), psu: g(t.psu), ram: (t.ram || []).map(g), drives: (t.drives || []).map(g) }; };
+export const viewOfIds = t => { const g = id => (id ? BY_ID[id] : null); return { case: g(t.case), mobo: g(t.mobo), cpu: g(t.cpu), cooler: g(t.cooler), gpu: g(t.gpu), psu: g(t.psu), ram: (t.ram || []).map(g), drives: (t.drives || []).map(g), fans: (t.fans || []).map(g), net: g(t.net), rgb: g(t.rgb), os: g(t.os) }; };
 export function benchExtra(b = S.build) {
   const lot = u => (u ? (hash('lot', u) % 1000) / 1000 : 0.5);
-  return { pasteQ: b.pasteQ, dust: b.dust, oc: b.oc, lotCpu: lot(b.cpu), lotGpu: lot(b.gpu) };
+  return { pasteQ: b.pasteQ, dust: b.dust, tidy: b.tidy, oc: b.oc, lotCpu: lot(b.cpu), lotGpu: lot(b.gpu) };
 }
-const key = slot => (slot === 'drive' ? 'drives' : slot);
 export function install(slot, uid) {
-  const b = S.build, it = invItem(uid), part = it && BY_ID[it.pid];
+  const b = S.build, it = invItem(uid), part = partOf(it);
   if (!part || part.cat !== slot) return false;
-  const v = view();
-  const reason = fitReason(v, slot, part);
+  const reason = fitReason(view(), slot, part);
   if (reason) { toast(reason, 'bad'); sfx('err'); return false; }
   b.powered = false;
-  if (slot === 'ram' || slot === 'drive') b[key(slot)].push(uid);
-  else { if (b[slot]) { /* swap returns old to inventory implicitly (it never left) */ } b[slot] = uid; }
+  if (MULTI.includes(slot)) b[key(slot)].push(uid); else b[slot] = uid;
   if (slot === 'cpu') b.pasteQ = 0.85;
   const ej = pruneBuild();
-  sfx('click'); save();
+  sfx('clack'); save();
   if (ej.length) toast(`${ej.length} part(s) no longer fit and were removed`, 'warn');
   return true;
 }
 export function pruneBuild() {
-  const out = [];
-  for (let n = 0; n < 8; n++) {
-    const v = view(); const bad = invalidSlots(v); if (!bad.length) break;
+  const out = [], b = S.build;
+  for (let n = 0; n < 12; n++) {
+    const bad = invalidSlots(view()); if (!bad.length) break;
     const [slot, part] = bad[0];
-    const b = S.build;
-    if (slot === 'ram' || slot === 'drive') { const arr = b[key(slot)]; const i = arr.findIndex(u => invPart(u) === part); if (i >= 0) { out.push(arr[i]); arr.splice(i, 1); } }
+    if (MULTI.includes(slot)) { const arr = b[key(slot)]; const i = arr.findIndex(u => invPart(u) === part); if (i >= 0) { out.push(arr[i]); arr.splice(i, 1); } else break; }
     else { out.push(b[slot]); b[slot] = null; }
   }
   return out;
 }
 export function remove(slot, uid) {
   const b = S.build; b.powered = false;
-  if (slot === 'ram' || slot === 'drive') b[key(slot)] = b[key(slot)].filter(u => u !== uid); else b[slot] = null;
+  if (MULTI.includes(slot)) b[key(slot)] = b[key(slot)].filter(u => u !== uid); else b[slot] = null;
   const ej = pruneBuild();
   if (slot === 'cpu') b.pasteQ = 0.85;
   if (slot === 'case') b.dust = 0;
-  sfx('click'); save(); return ej;
+  sfx('clack'); save(); return ej;
 }
-export function teardown() { S.build = newBuild(); save(); }
+export function teardown() { const look = S.build.look; S.build = newBuild(); S.build.look = look; save(); }
 export const buildDraw = () => powerDraw(view(), S.build.oc);
+export function noteBoot() { S.stats.boots++; save(false); }
+export const hasPaste = () => S.inv.some(i => BY_ID[i.pid].cat === 'paste');
+export function applyPaste(q) {
+  const it = S.inv.find(i => BY_ID[i.pid].cat === 'paste'); if (!it) return false;
+  const grade = BY_ID[it.pid].grade; S.inv = S.inv.filter(i => i !== it);
+  S.build.pasteQ = Math.min(1, q * grade + 0.04); S.build.powered = false; save(); return S.build.pasteQ;
+}
+export function setTidy(q) { S.build.tidy = Math.max(0, Math.min(1, q)); S.build.powered = false; save(); }
+export function setRgb(hex) { S.build.look.rgb = hex; save(); }
+
+// ---------- sell a finished PC / mining ----------
+function consumeBuild() { const gone = new Set(buildUids()); S.inv = S.inv.filter(i => !gone.has(i.uid)); const look = S.build.look; S.build = newBuild(); S.build.look = look; }
+export function pcValue(v, bm) {
+  const parts = Object.values(v).flat().filter(Boolean);
+  const base = parts.reduce((n, p) => n + baseUSD(p.id) * 0.8, 0);
+  const mood = 0.92 + (hash('pcd', day()) % 1000) / 1000 * 0.25;
+  return Math.round((base + bm.score * 0.12 + bm.style * 25) * mood);
+}
+export function sellBuild() {
+  const v = view(), bm = benchmark(v, benchExtra());
+  if (!bm.ok || bm.outcome !== 'stable') return fail('Make the PC boot and pass a benchmark first');
+  const val = pcValue(v, bm); consumeBuild();
+  earn(val, 20 + Math.round(bm.score / 150)); S.stats.pcsSold++; questEvent('sellpc', 1); addRep(1);
+  toast(`Sold your PC for ${fmt(val)}`, 'good'); sfx('cash'); check(); save(); return val;
+}
+export const MINE_COSTS = [2500, 7000, 16000, 35000];
+export const cryptoMood = (d = day()) => 0.8 + (hash('btc', Math.floor(d / 4)) % 1000) / 1000 * 0.8;
+export const minerIncome = m => Math.max(0, m.hash * 0.035 * cryptoMood() - m.draw * 0.0035);
+export function startMining() {
+  if (S.miners.length >= S.up.mine) return fail('Your mining room is full. Upgrade it first.');
+  const v = view(), bm = benchmark(v, benchExtra());
+  if (!bm.ok || bm.outcome !== 'stable' || !v.gpu) return fail('You need a stable PC with a graphics card');
+  S.miners.push({ name: `${v.cpu.name.split(' ').slice(-1)[0]} + ${v.gpu.name.replace(/^(NVIDIA GeForce |AMD Radeon |Intel )/, '')}`, hash: Math.round(bm.gpuPerf), draw: bm.draw });
+  consumeBuild(); sfx('level'); toast('Rig moved to the mining room', 'good'); save(); return true;
+}
+export function stopMining(i) { S.miners.splice(i, 1); save(); }
 
 // ---------- jobs ----------
-const FIRST = ['Amir', 'Nadia', 'Rafi', 'Tania', 'Imran', 'Sadia', 'Kabir', 'Mim', 'Arif', 'Lina', 'Sam', 'Priya', 'Jon', 'Mina', 'Omar', 'Ruby', 'Zayn', 'Elsa', 'Tariq', 'Hana'];
-const LAST = ['Rahman', 'Khan', 'Hossain', 'Ali', 'Das', 'Chowdhury', 'Reed', 'Park', 'Silva', 'Ng', 'Ortiz', 'Haque', 'Stone', 'Ahmed'];
-const PERSONAS = { 1: ['student', 'office worker'], 2: ['esports rookie', 'student'], 3: ['gamer'], 4: ['gamer', 'modder'], 5: ['streamer'], 6: ['video editor', '3D artist'], 7: ['collector', 'pro streamer'] };
+const FIRST = ['Amir', 'Nadia', 'Rafi', 'Tania', 'Imran', 'Sadia', 'Kabir', 'Mim', 'Arif', 'Lina', 'Sam', 'Priya', 'Jon', 'Mina', 'Omar', 'Ruby', 'Zayn', 'Elsa', 'Tariq', 'Hana', 'Noor', 'Dev', 'Lucas', 'Aiko'];
+const LAST = ['Rahman', 'Khan', 'Hossain', 'Ali', 'Das', 'Chowdhury', 'Reed', 'Park', 'Silva', 'Ng', 'Ortiz', 'Haque', 'Stone', 'Ahmed', 'Mori', 'Singh'];
+const PERSONAS = { 1: ['student', 'office worker'], 2: ['esports rookie', 'student'], 3: ['gamer'], 4: ['gamer', 'modder'], 5: ['streamer', 'gamer'], 6: ['video editor', '3D artist', 'modder'], 7: ['collector', 'pro streamer'] };
+const WIN = new Set(['gamer', 'esports rookie', 'pro streamer', 'streamer']), WIFI = new Set(['student', 'office worker', 'video editor']);
+const STYLE = { modder: 2, collector: 3, streamer: 1, 'pro streamer': 2 };
 
-export function refCost(t) { return [t.case, t.mobo, t.cpu, t.cooler, t.gpu, t.psu, ...t.ram, ...t.drives].reduce((n, id) => n + priceUSD(id), 0); }
+export function refCost(t) { return [t.case, t.mobo, t.cpu, t.cooler, t.gpu, t.psu, t.os, t.rgb, ...t.ram, ...t.drives, ...(t.fans || [])].filter(Boolean).reduce((n, id) => n + priceUSD(id), 0); }
 export const faultsFor = () => {
-  const L = S.up.tool; const a = ['gpu_unseated', 'dust', 'psu_dead', 'cmos'];
-  if (L >= 1) a.push('ssd_fail', 'ram_fault', 'os_corrupt');
-  if (L >= 2) a.push('dry_paste', 'fan_dead');
+  const L = S.up.tool; const a = ['gpu_unseated', 'dust', 'psu_dead', 'cmos', 'loose_cables'];
+  if (L >= 1) a.push('ssd_fail', 'ram_fault', 'os_corrupt', 'bios_old');
+  if (L >= 2) a.push('dry_paste', 'fan_dead', 'net_dead');
   return a;
 };
 export const FAULTS = {
@@ -163,6 +239,9 @@ export const FAULTS = {
   os_corrupt: { title: 'Blue screen loop', symptoms: 'Reaches the logo, then blue-screens over and over.', fix: 'os', labor: 50 },
   dry_paste: { title: 'Cooks its CPU', symptoms: 'Shuts down minutes into any game. The inside looks clean.', fix: 'paste', labor: 70 },
   fan_dead: { title: 'Silent and scorching', symptoms: 'Quiet at first, then it overheats and shuts off.', fix: 'cooler', labor: 65 },
+  loose_cables: { title: 'Drops out at random', symptoms: 'The PC cuts out when the desk is bumped and sometimes loses its drive.', fix: 'cables', labor: 40 },
+  bios_old: { title: 'Ignores its new CPU', symptoms: 'After an upgrade the board will not start with the new processor.', fix: 'bios', labor: 55 },
+  net_dead: { title: 'No Wi-Fi', symptoms: 'Everything works except the wireless network, which never appears.', fix: 'net', labor: 50 },
 };
 export function ensureJobs() {
   const d = day(); const cap = 3 + S.up.bench;
@@ -173,24 +252,29 @@ export function ensureJobs() {
   while (S.jobs.filter(j => j.id !== S.activeId).length < cap && guard++ < 12) S.jobs.push(makeJob(r, d));
 }
 function makeJob(r, d) {
-  const tier = Math.max(1, Math.min(maxTier(), 1 + Math.floor(r() * (maxTier() + 0.4))));
+  const vip = S.rep >= 40 && level() >= 3 && r() < 0.2, urgent = !vip && level() >= 2 && r() < 0.18;
+  let tier = Math.max(1, Math.min(maxTier(), 1 + Math.floor(r() * (maxTier() + 0.4)))); if (vip) tier = Math.min(7, maxTier() + 1);
   const t = TIERS[tier], name = FIRST[Math.floor(r() * FIRST.length)] + ' ' + LAST[Math.floor(r() * LAST.length)];
   const personas = PERSONAS[tier]; const persona = personas[Math.floor(r() * personas.length)];
-  const id = S.jobN++;
-  if (r() < 0.42) {
+  const id = S.jobN++; const wait = (urgent ? 5 : 14 + Math.floor(r() * 16)) + (hasDecor('coffee') ? 4 : 0);
+  const mult = (vip ? 1.35 : 1) * (urgent ? 1.2 : 1) * (hasDecor('neon') ? 1.05 : 1);
+  const tag = { vip, urgent };
+  if (r() < 0.42 && !vip) {
     const kind = faultsFor(); const fault = kind[Math.floor(r() * kind.length)]; const f = FAULTS[fault];
     const rt = Math.max(1, Math.min(tier, 4));
-    return { id, kind: 'repair', client: name, persona, tier: rt, fault, title: f.title, brief: f.symptoms, pay: Math.round(f.labor * (1 + rt * 0.35)), exp: d + 10 + Math.floor(r() * 12), xp: 18 + rt * 8, rep: { used: {}, clues: [], wrong: 0, actions: 0, dust: fault === 'dust' ? 1 : 0.1 } };
+    return { id, kind: 'repair', client: name, persona, tier: rt, fault, title: f.title, brief: f.symptoms, pay: Math.round(f.labor * (1 + rt * 0.35) * mult), exp: d + 10 + wait % 12, xp: 18 + rt * 8, ...tag, rep: { used: {}, clues: [], wrong: 0, actions: 0, dust: fault === 'dust' ? 1 : 0.1 } };
   }
   const cpu = BY_ID[t.cpu], gpu = BY_ID[t.gpu];
   const ramGB = t.ram.reduce((n, x) => n + BY_ID[x].gb, 0), sto = t.drives.reduce((n, x) => n + BY_ID[x].gb, 0);
-  const cost = refCost(t), pay = Math.round((cost * (1.22 + r() * 0.2)) / 5) * 5;
-  return {
-    id, kind: 'build', client: name, persona, tier, title: `${t.name} PC`,
-    brief: `${name} is a ${persona} who wants a ${t.name.toLowerCase()} machine.`,
-    req: { cpu: Math.round(cpu.perf * 0.92), gpu: Math.round(gpu.perf * 0.92), mt: Math.round(cpu.mt * 0.9), ram: ramGB, storage: sto, ssd: true },
-    pay, exp: d + 14 + Math.floor(r() * 16), xp: 30 + tier * 22,
-  };
+  const req = { cpu: Math.round(cpu.perf * 0.92), gpu: Math.round(gpu.perf * 0.92), mt: Math.round(cpu.mt * 0.9), ram: ramGB, storage: sto, ssd: true, os: true };
+  if (WIN.has(persona) && tier >= 2) req.win = true;
+  if (WIFI.has(persona)) req.wifi = true;
+  const refStyle = styleScore(viewOfIds(t)); if (STYLE[persona] && STYLE[persona] > 0) req.style = Math.min(3, Math.max(STYLE[persona], 1));
+  let cost = refCost(t);
+  if (req.wifi && !BY_ID[t.mobo].wifi) cost += priceUSD('net:ax200');
+  if (req.style && req.style > refStyle) cost += priceUSD(req.style > 1 ? 'rgb:hue' : 'rgb:strip');
+  const pay = Math.round((cost * (1.22 + r() * 0.2) * mult) / 5) * 5;
+  return { id, kind: 'build', client: name, persona, tier, title: `${vip ? 'VIP: ' : ''}${t.name} PC`, brief: `${name} is a ${persona} who wants a ${t.name.toLowerCase()} machine.`, req, pay, exp: d + wait, xp: 30 + tier * 22, ...tag };
 }
 export const jobById = id => S.jobs.find(j => j.id === id);
 export const activeJob = () => (S.activeId ? jobById(S.activeId) : null);
@@ -198,7 +282,7 @@ export function accept(id) {
   if (S.activeId) return fail('Finish or drop your current order first');
   const j = jobById(id); if (!j) return false; S.activeId = id; sfx('click'); save(); return true;
 }
-export function drop() { const j = activeJob(); if (!j) return; S.jobs = S.jobs.filter(x => x.id !== j.id); S.activeId = null; toast('Order dropped', 'warn'); save(); }
+export function drop() { const j = activeJob(); if (!j) return; S.jobs = S.jobs.filter(x => x.id !== j.id); S.activeId = null; addRep(-3); toast('Order dropped (reputation -3)', 'warn'); save(); }
 
 export function checkReq(j, v = view(), bm) {
   const r = j.req; bm = bm || benchmark(v, benchExtra());
@@ -211,8 +295,12 @@ export function checkReq(j, v = view(), bm) {
     [`Memory ≥ ${r.ram} GB`, totalRam(v) >= r.ram],
     [`Storage ≥ ${r.storage >= 1000 ? r.storage / 1000 + ' TB' : r.storage + ' GB'}`, totalStorage(v) >= r.storage],
     ['Has an SSD', hasSSD(v)],
+    ['Operating system installed', !!v.os],
     ['Stays below 90 °C', bootOk && bm.temps.cpu < 90 && bm.temps.gpu < 90],
   ];
+  if (r.win) rows.push(['Runs Windows', !!(v.os && v.os.win)]);
+  if (r.wifi) rows.push(['Has Wi-Fi (board or card)', hasWifi(v)]);
+  if (r.style) rows.push(['Looks the part: style ≥ ' + r.style, styleScore(v) >= r.style]);
   return { rows, ok: rows.every(x => x[1]) && bm.outcome === 'stable' };
 }
 export function deliverBuild() {
@@ -220,15 +308,15 @@ export function deliverBuild() {
   const v = view(), bm = benchmark(v, benchExtra()), c = checkReq(j, v, bm);
   if (!c.ok) { toast('This PC does not meet the order yet', 'bad'); sfx('err'); return false; }
   const over = (bm.gpuPerf / j.req.gpu + bm.cpuPerf / j.req.cpu) / 2;
-  const tip = Math.round(j.pay * Math.min(0.2, Math.max(0, (over - 1) * 0.2)) + (S.build.pasteQ > 0.95 ? j.pay * 0.04 : 0));
-  const b = S.build, gone = new Set([b.case, b.mobo, b.cpu, b.cooler, b.gpu, b.psu, ...b.ram, ...b.drives].filter(Boolean));
-  S.inv = S.inv.filter(i => !gone.has(i.uid)); // the parts leave with the customer
-  S.build = newBuild();
+  const tipMult = hasDecor('poster') ? 1.15 : 1;
+  const tip = Math.round((j.pay * Math.min(0.2, Math.max(0, (over - 1) * 0.2)) + (S.build.pasteQ > 0.95 ? j.pay * 0.04 : 0) + (S.build.tidy > 0.8 ? j.pay * 0.03 : 0) + Math.max(0, bm.style - (j.req.style || 0)) * j.pay * 0.02) * tipMult);
+  consumeBuild();
+  addRep(2 + (tip > 0 ? 1 : 0) + (hasDecor('plant') ? 1 : 0) + (j.vip ? 2 : 0));
   return completeJob(j, j.pay + tip, `Delivered ${j.title}: ${fmt(j.pay)}${tip ? ' + ' + fmt(tip) + ' tip' : ''}`, 'built');
 }
-export const deliverBuildSafe = deliverBuild;
 function completeJob(j, pay, msg, stat) {
-  earn(pay, j.xp); S.stats[stat]++; S.jobs = S.jobs.filter(x => x.id !== j.id); S.activeId = null;
+  earn(pay, j.xp); S.stats[stat]++; if (j.vip) S.stats.vip++; questEvent(stat === 'built' ? 'build' : 'repair', 1);
+  S.jobs = S.jobs.filter(x => x.id !== j.id); S.activeId = null;
   toast(msg, 'good'); sfx('cash'); check(); ensureJobs(); save(); return true;
 }
 
@@ -240,34 +328,43 @@ export const TOOLS = [
   { id: 'smart', name: 'Drive health scan', lvl: 1, desc: 'Reads SMART data from the drive.' },
   { id: 'mem', name: 'Memory test', lvl: 2, desc: 'Runs a full memory pattern test.' },
   { id: 'therm', name: 'Thermal camera', lvl: 2, desc: 'Shows hot spots under load.' },
+  { id: 'net', name: 'Network tester', lvl: 2, desc: 'Checks the wireless adapter.' },
 ];
+const NORMAL = { visual: 'Nothing unusual. Everything looks clean and seated.', post: 'Code 0x00: hardware passes POST.', psu: 'All rails normal.', smart: 'Drive healthy.', mem: 'No errors.', therm: 'Temperatures normal.', net: 'Wi-Fi adapter works.' };
 const CLUES = {
-  gpu_unseated: { visual: 'The graphics card sits slightly crooked in its slot.', post: 'Code 0xB2: display adapter not detected.', psu: 'All rails normal.', smart: 'Drive healthy.', mem: 'No errors.', therm: 'Temperatures normal.' },
-  dust: { visual: 'Thick dust blankets the heatsink and every fan.', post: 'Code 0x00: boots fine.', psu: 'All rails normal.', smart: 'Drive healthy.', mem: 'No errors.', therm: 'CPU 96 °C, GPU 88 °C. Heat is trapped.' },
-  psu_dead: { visual: 'No LEDs, no fan spin. Not even a flicker.', post: 'No code. The board has no power.', psu: '0 V on every rail. The supply is dead.', smart: 'Cannot test: no power.', mem: 'Cannot test: no power.', therm: 'Cold, as expected.' },
-  cmos: { visual: 'A flat coin cell sits on the board.', post: 'Code 0x52: CMOS checksum error.', psu: 'All rails normal.', smart: 'Drive healthy.', mem: 'No errors.', therm: 'Temperatures normal.' },
-  ssd_fail: { visual: 'Everything looks clean and seated.', post: 'Code 0xA0: no boot device.', psu: 'All rails normal.', smart: 'Health 3%. 4,812 reallocated sectors. The drive is dying.', mem: 'No errors.', therm: 'Temperatures normal.' },
-  ram_fault: { visual: 'Nothing odd. Both sticks look seated.', post: 'Code 0xC1: memory error.', psu: 'All rails normal.', smart: 'Drive healthy.', mem: 'Errors in bank 2. A stick is failing.', therm: 'Temperatures normal.' },
-  os_corrupt: { visual: 'Clean inside, everything seated.', post: 'Code 0x00: hardware passes.', psu: 'All rails normal.', smart: 'Drive healthy.', mem: 'No errors.', therm: 'Temperatures normal.' },
-  dry_paste: { visual: 'Clean inside. Heatsink looks fine.', post: 'Code 0x00: boots, then thermal trip.', psu: 'All rails normal.', smart: 'Drive healthy.', mem: 'No errors.', therm: 'CPU 99 °C, GPU normal. The CPU contact is bad.' },
-  fan_dead: { visual: 'The CPU cooler fan is not spinning.', post: 'Code 0x3F: CPU fan error.', psu: 'All rails normal.', smart: 'Drive healthy.', mem: 'No errors.', therm: 'CPU 100 °C. Cooler is not moving heat.' },
+  gpu_unseated: { visual: 'The graphics card sits slightly crooked in its slot.', post: 'Code 0xB2: display adapter not detected.' },
+  dust: { visual: 'Thick dust blankets the heatsink and every fan.', therm: 'CPU 96 °C, GPU 88 °C. Heat is trapped.' },
+  psu_dead: { visual: 'No LEDs, no fan spin. Not even a flicker.', post: 'No code. The board has no power.', psu: '0 V on every rail. The supply is dead.', smart: 'Cannot test: no power.', mem: 'Cannot test: no power.', therm: 'Cold, as expected.', net: 'Cannot test: no power.' },
+  cmos: { visual: 'A flat coin cell sits on the board.', post: 'Code 0x52: CMOS checksum error.' },
+  ssd_fail: { post: 'Code 0xA0: no boot device.', smart: 'Health 3%. 4,812 reallocated sectors. The drive is dying.' },
+  ram_fault: { post: 'Code 0xC1: memory error.', mem: 'Errors in bank 2. A stick is failing.' },
+  os_corrupt: {},
+  dry_paste: { therm: 'CPU 99 °C, GPU normal. The CPU contact is bad.' },
+  fan_dead: { visual: 'The CPU cooler fan is not spinning.', post: 'Code 0x3F: CPU fan error.', therm: 'CPU 100 °C. Cooler is not moving heat.' },
+  loose_cables: { visual: 'A SATA power cable dangles loose behind the drive.', post: 'Code 0xA1: drive link lost, intermittent.', smart: 'Sectors fine, but a flood of link CRC errors.' },
+  bios_old: { post: 'Code 0x19: CPU not recognised. The BIOS is too old.' },
+  net_dead: { visual: 'The Wi-Fi card LED is dark.', net: 'No adapter found. The card is dead.' },
 };
+export const clueFor = (fault, tool) => (CLUES[fault] && CLUES[fault][tool]) || NORMAL[tool];
 export function useTool(id) {
   const j = activeJob(); if (!j || j.kind !== 'repair') return;
   if (j.rep.used[id]) return;
-  j.rep.used[id] = true; j.rep.clues.push({ tool: id, text: CLUES[j.fault][id] }); sfx('click'); save();
+  j.rep.used[id] = true; j.rep.clues.push({ tool: id, text: clueFor(j.fault, id) }); sfx('beep'); save();
 }
 export const repairPC = j => viewOfIds(TIERS[j.tier]);
 export const REPAIR_ACTIONS = [
-  { id: 'reseat', label: 'Reseat the graphics card', free: true },
+  { id: 'reseat', label: 'Reseat the graphics card', free: true, mini: 'screws' },
   { id: 'clean', label: 'Clean out the dust', free: true, mini: 'dust' },
   { id: 'paste', label: 'Re-apply thermal paste', free: true, mini: 'paste' },
+  { id: 'cables', label: 'Re-seat and tidy the cables', free: true, mini: 'cables' },
   { id: 'cmos', label: 'Reset BIOS / swap CMOS battery', free: true },
+  { id: 'bios', label: 'Flash the latest BIOS', free: true },
   { id: 'os', label: 'Reinstall the operating system', free: true },
   { id: 'psu', label: 'Replace the power supply', cat: 'psu' },
   { id: 'ram', label: 'Replace the memory', cat: 'ram' },
   { id: 'drive', label: 'Replace the boot drive', cat: 'drive' },
   { id: 'cooler', label: 'Replace the CPU cooler', cat: 'cooler' },
+  { id: 'net', label: 'Replace the Wi-Fi card', cat: 'net' },
 ];
 export function repairCandidates(cat) {
   const j = activeJob(); const t = TIERS[j.tier]; const v = viewOfIds(t);
@@ -285,9 +382,8 @@ export function doRepair(actionId, partRef) {
   let cost = 0;
   if (act.cat) {
     let pid;
-    if (partRef.uid) { const it = invItem(partRef.uid); if (!it) return null; pid = it.pid; S.inv = S.inv.filter(i => i.uid !== it.uid); }
+    if (partRef.uid) { const it = invItem(partRef.uid); if (!it) return null; pid = it.pid; S.inv = S.inv.filter(i => i.uid !== it.uid); cost = Math.round(priceUSD(pid)); }
     else { pid = partRef.pid; cost = priceUSD(pid); if (!spend(cost)) { toast('Not enough cash', 'bad'); return null; } }
-    cost = Math.max(cost, Math.round(priceUSD(pid)));
     j.rep.partCost = (j.rep.partCost || 0) + cost;
   }
   j.rep.actions++;
@@ -297,15 +393,52 @@ export function doRepair(actionId, partRef) {
   const mult = [0, 0.8, 1, 1.3][stars];
   const reimb = Math.round((j.rep.partCost || 0) * 1.15);
   const pay = Math.round(j.pay * mult) + reimb;
+  if (stars === 3) S.stats.stars3++;
+  addRep(stars - 1 + (hasDecor('plant') ? 1 : 0) + (j.urgent ? 1 : 0));
   completeJob(j, pay, `Fixed ${j.client}'s PC ${'★'.repeat(stars)}: ${fmt(pay)}`, 'repaired');
   return { right: true, stars, pay };
 }
+
+// ---------- quests ----------
+const today = () => new Date().toISOString().slice(0, 10);
+export function ensureQuests() {
+  const t = today(); if (S.quests.date === t && S.quests.list.length) return;
+  const r = rnd(hash('quests', t)), L = level();
+  const pool = [
+    { type: 'build', goal: 1 + (L > 4 ? 1 : 0), text: n => `Deliver ${n} customer build${n > 1 ? 's' : ''}`, reward: n => 140 * n + L * 20 },
+    { type: 'repair', goal: 2 + (L > 3 ? 1 : 0), text: n => `Fix ${n} broken PCs`, reward: n => 70 * n + L * 15 },
+    { type: 'buy', goal: 4 + Math.floor(r() * 3), text: n => `Buy ${n} parts`, reward: () => 80 + L * 10 },
+    { type: 'bench', goal: 1500 + L * 450, text: n => `Reach a benchmark score of ${n.toLocaleString()}`, reward: () => 160 + L * 25 },
+    { type: 'earn', goal: 500 + L * 250, text: n => `Earn ${fmt0(n)} from orders and sales`, reward: () => 150 + L * 20 },
+    { type: 'sellpc', goal: 1, text: () => 'Sell a finished PC on the market', reward: () => 200 + L * 20 },
+  ];
+  const list = []; const used = new Set();
+  while (list.length < 3) { const q = pool[Math.floor(r() * pool.length)]; if (used.has(q.type)) continue; used.add(q.type); list.push({ type: q.type, goal: q.goal, text: q.text(q.goal), reward: Math.round(q.reward(q.goal)), prog: 0, claimed: false }); }
+  S.quests = { date: t, list };
+}
+export function questEvent(type, n) {
+  if (!S || !S.quests) return;
+  for (const q of S.quests.list) if (q.type === type && !q.claimed) { if (type === 'bench') q.prog = Math.max(q.prog, n); else q.prog = Math.min(q.goal, q.prog + n); }
+}
+export function claimQuest(i) { const q = S.quests.list[i]; if (!q || q.claimed || q.prog < q.goal) return false; q.claimed = true; earn(q.reward, 40); sfx('cash'); toast('Quest reward: ' + fmt(q.reward), 'good'); save(); return true; }
+export const questsDone = () => S.quests.list.filter(q => q.prog >= q.goal && !q.claimed).length;
+
+// ---------- hall of fame ----------
+export function addHall(name, score, v) { S.hall.push({ name, score, ts: Date.now(), cpu: v.cpu && v.cpu.name, gpu: v.gpu && v.gpu.name }); S.hall.sort((a, b) => b.score - a.score); S.hall = S.hall.slice(0, 8); save(); }
+
+// ---------- guide ----------
+export const guideSteps = () => [
+  ['Buy a part in the Shop', S.stats.bought > 0], ['Install parts on the bench', buildUids().length > 0 || S.stats.boots > 0],
+  ['Power the PC on', S.stats.boots > 0], ['Run a benchmark', S.stats.best > 0],
+  ['Finish your first order', S.stats.built + S.stats.repaired > 0], ['Upgrade your workshop', Object.values(S.up).some(x => x > 0)],
+];
 
 // ---------- upgrades & staff ----------
 export const UPG = {
   bench: { name: 'Work bench', desc: 'More customers on the order board', costs: [400, 1200, 3500, 9000, 20000], max: 5 },
   tool: { name: 'Diagnostic toolkit', desc: 'Unlock better diagnostic tools and harder repair jobs', costs: [300, 1500], max: 2 },
   rack: { name: 'Storage rack', desc: 'Hold 20 more parts per level', costs: [250, 900, 2800, 7000], max: 4 },
+  mine: { name: 'Mining room', desc: 'Park finished PCs here to mine crypto for passive income', costs: MINE_COSTS, max: 4 },
 };
 export function upgrade(k) {
   const u = UPG[k], lv = S.up[k]; if (lv >= u.max) return false;
@@ -316,7 +449,9 @@ export const TECHS = [
   { name: 'Junior tech', base: 600, rate: 1.6, lvl: 1 }, { name: 'Senior tech', base: 3200, rate: 8, lvl: 4 }, { name: 'Wizard', base: 16000, rate: 42, lvl: 7 },
 ];
 export const techCost = i => Math.round(TECHS[i].base * Math.pow(1.35, S.techs[i]));
-export const incomePerMin = () => S.techs.reduce((n, c, i) => n + c * TECHS[i].rate, 0);
+export const techIncome = () => S.techs.reduce((n, c, i) => n + c * TECHS[i].rate, 0);
+export const mineIncome = () => S.miners.reduce((n, m) => n + minerIncome(m), 0);
+export const incomePerMin = () => techIncome() + mineIncome();
 export function hire(i) {
   if (level() < TECHS[i].lvl) return fail(`Reach level ${TECHS[i].lvl} first`);
   if (S.techs[i] >= 8) return fail('Team is full for this role');
@@ -332,7 +467,6 @@ export function offlineEarnings() {
 }
 
 // ---------- daily reward ----------
-const today = () => new Date().toISOString().slice(0, 10);
 export const dailyReady = () => S.daily.last !== today();
 export function claimDaily() {
   if (!dailyReady()) return 0;
@@ -353,6 +487,11 @@ export const ACH = [
   { id: 'hire', name: 'Boss mode', desc: 'Hire your first tech', test: s => s.techs.some(x => x > 0) },
   { id: 'bench', name: 'Big shop', desc: 'Max the work bench', test: s => s.up.bench >= 5 },
   { id: 'lvl10', name: 'Master smith', desc: 'Reach level 10', test: () => level() >= 10 },
+  { id: 'stars', name: 'Perfectionist', desc: 'Get 3 stars on 5 repairs', test: s => s.stats.stars3 >= 5 },
+  { id: 'vip', name: 'VIP treatment', desc: 'Finish a VIP order', test: s => s.stats.vip >= 1 },
+  { id: 'miner', name: 'Crypto cowboy', desc: 'Start a mining rig', test: s => s.miners.length >= 1 },
+  { id: 'pcsold', name: 'PC dealer', desc: 'Sell 3 finished PCs', test: s => s.stats.pcsSold >= 3 },
+  { id: 'legend', name: 'Local legend', desc: 'Reach Legend reputation', test: s => s.rep >= 80 },
 ];
 export function check() { for (const a of ACH) if (!S.ach[a.id] && a.test(S)) { S.ach[a.id] = Date.now(); toast('Achievement: ' + a.name, 'good'); } }
 

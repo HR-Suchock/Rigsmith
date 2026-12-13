@@ -1,26 +1,105 @@
-let ctx = null, on = true;
-export const setSound = v => { on = v; };
-const ac = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } } if (ctx.state === 'suspended') ctx.resume(); return ctx; };
-function tone(f, d, type = 'sine', vol = 0.06, when = 0, slide = 0) {
-  const c = ac(); if (!c) return;
-  const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + when;
-  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + d);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-  o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.02);
+// Procedural audio: a small WebAudio synth for sound effects plus four generated music tracks.
+// No audio files are shipped, so everything is original and tiny.
+let ctx = null, master, musicG, sfxG, comp, noiseBuf, unlocked = false, timer = null, nextT = 0, step = 0, curTrack = null;
+const S = { sound: true, music: true, master: 1, musicVol: 0.5, sfxVol: 0.8, track: 'lofi' };
+const mid = n => 440 * Math.pow(2, (n - 69) / 12);
+
+export const TRACKS = {
+  lofi: { name: 'Workshop Lo-fi', bpm: 76, swing: 0.035, wave: 'triangle', arpWave: 'sine', cut: 1500,
+    chords: [[57, [0, 3, 7, 10]], [53, [0, 4, 7, 11]], [60, [0, 4, 7, 11]], [55, [0, 4, 7, 10]]],
+    bass: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0], arp: [-1, 2, -1, 1, -1, 3, -1, 2, -1, 1, -1, 2, -1, 3, 1, -1],
+    kick: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], hat: 2, pad: true, vol: 1 },
+  synth: { name: 'Neon Circuit', bpm: 112, swing: 0, wave: 'sawtooth', arpWave: 'square', cut: 1800,
+    chords: [[50, [0, 3, 7]], [46, [0, 4, 7]], [53, [0, 4, 7]], [48, [0, 4, 7]]],
+    bass: [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0], arp: [0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 2, 1, 2, 1, 2, 1],
+    kick: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], hat: 1, pad: true, vol: 0.9 },
+  chip: { name: 'Turbo Rig', bpm: 132, swing: 0, wave: 'triangle', arpWave: 'square', cut: 4000,
+    chords: [[52, [0, 3, 7]], [48, [0, 4, 7]], [55, [0, 4, 7]], [50, [0, 4, 7]]],
+    bass: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0], arp: [0, 2, 1, 2, 0, 2, 1, 2, 0, 2, 1, 2, 1, 2, 0, 2],
+    kick: [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0], snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1], hat: 1, pad: false, vol: 0.8 },
+  ambient: { name: 'Quiet Bench', bpm: 60, swing: 0, wave: 'sine', arpWave: 'sine', cut: 1200,
+    chords: [[48, [0, 4, 7, 14]], [45, [0, 3, 7, 14]], [53, [0, 4, 7, 11]], [43, [0, 4, 7, 10]]],
+    bass: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], arp: [-1, -1, 3, -1, -1, -1, -1, 2, -1, -1, 4, -1, -1, -1, -1, -1],
+    kick: new Array(16).fill(0), snare: new Array(16).fill(0), hat: 0, pad: true, vol: 1 },
+};
+export const TRACK_LIST = Object.entries(TRACKS).map(([id, t]) => ({ id, name: t.name }));
+
+export function init() {
+  if (ctx) return ctx;
+  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; }
+  master = ctx.createGain(); musicG = ctx.createGain(); sfxG = ctx.createGain(); comp = ctx.createDynamicsCompressor();
+  musicG.connect(master); sfxG.connect(master); master.connect(comp); comp.connect(ctx.destination);
+  const len = ctx.sampleRate; noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  applyVolumes(); return ctx;
 }
+function applyVolumes() { if (!ctx) return; master.gain.value = S.master; musicG.gain.value = S.music ? S.musicVol * 0.55 : 0; sfxG.gain.value = S.sound ? S.sfxVol : 0; }
+export function configure(s) {
+  const trackChanged = s.track && s.track !== S.track; Object.assign(S, s); applyVolumes();
+  if (!ctx || !unlocked) return;
+  if (S.music) { if (trackChanged || !timer) startMusic(); } else stopMusic();
+}
+export function unlock() { init(); if (ctx && ctx.state === 'suspended') ctx.resume(); unlocked = true; if (S.music) startMusic(); }
+export const isUnlocked = () => unlocked;
+export function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
+export function resume() { if (ctx && unlocked && ctx.state === 'suspended') ctx.resume(); }
+
+// ---------- instruments ----------
+function osc(freq, t, dur, type, vol, dest, o = {}) {
+  const g = ctx.createGain(), n = ctx.createOscillator(); n.type = type; n.frequency.setValueAtTime(freq, t);
+  if (o.slide) n.frequency.exponentialRampToValueAtTime(Math.max(25, freq + o.slide), t + dur);
+  let out = n; if (o.cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.cut; n.connect(f); out = f; }
+  const a = o.attack || 0.005; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  out.connect(g); g.connect(dest); n.start(t); n.stop(t + dur + 0.05);
+}
+function noise(t, dur, vol, dest, hp = 6000, lp = 0) {
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf; const f = ctx.createBiquadFilter(); f.type = lp ? 'lowpass' : 'highpass'; f.frequency.value = lp || hp;
+  const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f); f.connect(g); g.connect(dest); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+}
+const kick = (t, v, d) => osc(150, t, 0.16, 'sine', v, d, { slide: -105 });
+const snare = (t, v, d) => { noise(t, 0.13, v * 0.8, d, 1800); osc(190, t, 0.08, 'triangle', v * 0.4, d); };
+
+// ---------- music scheduler ----------
+function scheduleStep(T, st, t) {
+  const spb = 60 / T.bpm, i = st % 16, bar = Math.floor(st / 16) % 4, [root, notes] = T.chords[bar], v = T.vol, d = musicG;
+  const sw = i % 2 ? T.swing * spb : 0; t += sw;
+  if (T.pad && i === 0) notes.forEach((n, k) => osc(mid(root + 12 + n), t, spb * 4 * 0.98, 'triangle', 0.05 * v, d, { attack: spb * 0.8, cut: 900 + k * 100 }));
+  if (T.bass[i]) osc(mid(root - 12), t, spb * 0.45, T.wave === 'sine' ? 'sine' : T.wave, 0.17 * v, d, { cut: 500 });
+  const a = T.arp[i]; if (a >= 0) osc(mid(root + 12 + notes[a % notes.length] + (a >= notes.length ? 12 : 0)), t, spb * 0.4, T.arpWave, 0.06 * v, d, { cut: T.cut });
+  if (T.kick[i]) kick(t, 0.5 * v, d);
+  if (T.snare[i]) snare(t, 0.22 * v, d);
+  if (T.hat && i % T.hat === 0 && (T.hat === 1 || i % 4 !== 0)) noise(t, 0.04, 0.05 * v, d, 7500);
+}
+function pump() {
+  if (!ctx || !curTrack) return; const T = TRACKS[curTrack];
+  while (nextT < ctx.currentTime + 0.3) { scheduleStep(T, step, nextT); nextT += 60 / T.bpm / 4; step++; }
+}
+export function startMusic() {
+  if (!ctx || !unlocked) return; stopMusic(); curTrack = TRACKS[S.track] ? S.track : 'lofi';
+  step = 0; nextT = ctx.currentTime + 0.1; timer = setInterval(pump, 80); pump();
+}
+export function stopMusic() { if (timer) clearInterval(timer); timer = null; curTrack = null; }
+
+// ---------- sound effects ----------
 export function play(name) {
-  if (!on) return;
+  if (!S.sound || !ctx || !unlocked) { if (!ctx && S.sound) init(); if (!unlocked) return; }
+  if (!ctx) return; const t = ctx.currentTime, d = sfxG, o = (f, du, ty, v, w = 0, sl = 0) => osc(f, t + w, du, ty, v, d, { slide: sl });
   switch (name) {
-    case 'tap': tone(520, 0.05, 'triangle', 0.03); break;
-    case 'click': tone(300, 0.08, 'square', 0.04); tone(620, 0.06, 'triangle', 0.03, 0.04); break;
-    case 'buy': tone(880, 0.08, 'triangle', 0.05); tone(1320, 0.12, 'triangle', 0.05, 0.07); break;
-    case 'cash': [660, 880, 1100, 1320].forEach((f, i) => tone(f, 0.12, 'triangle', 0.05, i * 0.07)); break;
-    case 'level': [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'sine', 0.06, i * 0.1)); break;
-    case 'err': tone(180, 0.22, 'sawtooth', 0.05, 0, -60); break;
-    case 'beep': tone(1000, 0.12, 'square', 0.03); break;
-    case 'post': tone(1400, 0.07, 'square', 0.025); break;
-    case 'power': tone(80, 0.7, 'sawtooth', 0.04, 0, 160); break;
-    case 'crash': tone(120, 0.5, 'sawtooth', 0.07, 0, -80); tone(90, 0.5, 'square', 0.05, 0.1); break;
-    case 'pop': tone(60, 0.35, 'sawtooth', 0.08, 0, -20); break;
+    case 'tap': o(520, 0.05, 'triangle', 0.05); break;
+    case 'click': o(300, 0.08, 'square', 0.05); o(620, 0.06, 'triangle', 0.04, 0.04); break;
+    case 'clack': noise(t, 0.05, 0.18, d, 0, 1500); o(130, 0.09, 'sine', 0.22, 0, -40); break;
+    case 'screw': for (let i = 0; i < 3; i++) { o(900 + i * 80, 0.03, 'square', 0.04, i * 0.04); noise(t + i * 0.04, 0.03, 0.05, d, 3000); } break;
+    case 'buy': o(880, 0.08, 'triangle', 0.06); o(1320, 0.12, 'triangle', 0.06, 0.07); break;
+    case 'cash': [660, 880, 1100, 1320].forEach((f, i) => o(f, 0.12, 'triangle', 0.06, i * 0.07)); break;
+    case 'level': [523, 659, 784, 1047].forEach((f, i) => o(f, 0.2, 'sine', 0.07, i * 0.1)); break;
+    case 'err': o(180, 0.22, 'sawtooth', 0.06, 0, -60); break;
+    case 'beep': o(1000, 0.12, 'square', 0.035); break;
+    case 'post': o(1400, 0.07, 'square', 0.03); break;
+    case 'power': o(70, 0.8, 'sawtooth', 0.05, 0, 170); noise(t, 0.6, 0.04, d, 0, 900); break;
+    case 'crash': o(120, 0.5, 'sawtooth', 0.08, 0, -80); o(90, 0.5, 'square', 0.06, 0.1); break;
+    case 'pop': o(60, 0.35, 'sawtooth', 0.1, 0, -20); noise(t, 0.3, 0.15, d, 0, 1200); break;
+    case 'whoosh': noise(t, 0.5, 0.12, d, 300); break;
+    case 'success': [523, 659, 784].forEach((f, i) => o(f, 0.16, 'triangle', 0.07, i * 0.08)); break;
+    case 'intro': noise(t, 0.9, 0.1, d, 200); [262, 330, 392, 523, 659, 784].forEach((f, i) => o(f, 0.4, 'triangle', 0.06, 0.15 + i * 0.09)); o(130, 1.2, 'sine', 0.12, 0.1); break;
   }
 }
+export const setSound = v => { S.sound = v; applyVolumes(); };

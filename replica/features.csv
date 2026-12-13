@@ -20,3 +20,14 @@ Save export/import,settings,should,no,yes,
 Ads,monetisation,skip,yes,skip,removed by request
 In-app purchases,monetisation,skip,yes,skip,removed by request
 Leaderboards,social,skip,yes,skip,needs server
+Opening animation,polish,could,no,yes,original intro
+Music and sound effects,audio,should,yes,yes,procedural WebAudio
+Settings screen,settings,should,yes,yes,volumes/accent/size/etc
+Android back button navigation,ux,must,yes,yes,close sheet then history then home then double-back exit
+Used parts market,shop,could,no,yes,genre feature
+Fans / Wi-Fi / RGB / paste / OS parts,builder,should,yes,yes,127 parts
+Reputation and VIP orders,progress,could,no,yes,genre feature
+Daily quests,progress,could,no,yes,genre feature
+Mining room,economy,could,no,yes,genre feature
+Cable management and screw mini-games,minigames,could,no,yes,genre feature
+Hall of Fame,progress,could,no,yes,genre feature

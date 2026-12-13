@@ -1,4 +1,4 @@
-import { powerDraw, totalRam, igpuOk, hasSSD, totalStorage } from './compat.js';
+import { powerDraw, totalRam, igpuOk, hasSSD, totalStorage, airflow, styleScore, allParts } from './compat.js';
 
 export const GAMES = [
   { id: 'skyline', name: 'Skyline Racer', gk: 2.6, ck: 2.8, vram: { 1080: 4, 1440: 6, 2160: 8 } },
@@ -12,7 +12,7 @@ export const RES = { 1080: 1, 1440: 0.68, 2160: 0.38 };
 /** Temperatures in C under full load. extra: {pasteQ, dust, oc}. */
 export function thermals(v, extra = {}) {
   const oc = extra.oc || { cpu: 0, gpu: 0 };
-  const air = v.case ? v.case.airflow : 1.1;
+  const air = airflow(v, extra.tidy || 0);
   const dust = 1 + (extra.dust || 0) * 0.45;
   const paste = 1 + (1 - (extra.pasteQ ?? 0.85)) * 0.9;
   const fan = extra.fanDead ? 3.2 : 1;
@@ -33,6 +33,9 @@ export function boot(v, extra = {}) {
   if (!step('Memory', v.ram.length > 0, { code: 'NORAM', title: 'Three long beeps', hint: 'No memory installed.' })) return res();
   if (!step('Display', !!v.gpu || igpuOk(v), { code: 'NOGPU', title: 'No signal', hint: 'This CPU has no built-in graphics. Add a graphics card.' })) return res();
   if (!step('Boot drive', v.drives.length > 0, { code: 'NODRIVE', title: 'No boot device', hint: 'Install a drive.' })) return res();
+  if (!step('Operating system', !!v.os, { code: 'NOOS', title: 'Operating system not found', hint: 'Install a Windows or Linux licence from your rack (slot: Operating system).' })) return res();
+  const dead = allParts(v).find(p => p.bad);
+  if (!step('Component check', !dead, { code: 'DEAD', title: 'Component failure', hint: dead ? `${dead.name} is dead. It was a bad used part. Replace it (it still sells for scrap).` : '' })) return res();
   if (!step('Power budget', !v.psu || v.psu.watts >= draw * 0.6, { code: 'PSUWEAK', title: 'Powers off at once', hint: `Needs about ${draw} W under load, PSU is ${v.psu.watts} W.` })) return res();
   function res() { return { ok: steps.every(s => s.ok), steps, failure: (steps.find(s => !s.ok) || {}).fail || null, draw }; }
   return res();
@@ -55,13 +58,14 @@ export function benchmark(v, extra = {}) {
   const fastest = Math.max(...v.drives.map(d => d.speed));
   const loadSec = Math.round(Math.max(6, 70 - Math.min(fastest, 6000) / 100)) ;
   const psuOverload = v.psu.watts < draw;
+  const osF = v.os && !v.os.win ? 0.93 : 1;
   const fps = {};
   for (const g of GAMES) {
     fps[g.id] = {};
     for (const r of [1080, 1440, 2160]) {
       const gp = gpuPerf * g.gk * RES[r] * (vram < g.vram[r] ? 0.45 : 1);
       const cp = cpuPerf * g.ck * (r === 2160 ? 1.05 : 1);
-      fps[g.id][r] = Math.max(1, Math.round(Math.min(gp, cp) * ramF * (v.gpu ? 1 : 0.5)));
+      fps[g.id][r] = Math.max(1, Math.round(Math.min(gp, cp) * ramF * osF * (v.gpu ? 1 : 0.5)));
     }
   }
   const score = Math.round((gpuPerf * 0.6 + cpuPerf * 0.25 + mt * 0.15) * ramF * 100);
@@ -74,7 +78,7 @@ export function benchmark(v, extra = {}) {
   else if (t.cpu >= 100 || t.gpu >= 100) outcome = 'overheat';
   else if (over > 0.05) outcome = 'burnout';
   else if (over > 0) outcome = 'crash';
-  return { ok: true, outcome, temps: t, draw, score, fps, ramF, cpuPerf, gpuPerf, mt, loadSec, throttled: cpuF < 1 || gpuF < 1, boot: b, limitCpu, limitGpu, culprit: oc.cpu - limitCpu > oc.gpu - limitGpu ? 'cpu' : 'gpu' };
+  return { ok: true, style: styleScore(v), outcome, temps: t, draw, score, fps, ramF, cpuPerf, gpuPerf, mt, loadSec, throttled: cpuF < 1 || gpuF < 1, boot: b, limitCpu, limitGpu, culprit: oc.cpu - limitCpu > oc.gpu - limitGpu ? 'cpu' : 'gpu' };
 }
 
 export const rating = score => (score > 9000 ? 'Legendary' : score > 6000 ? 'Elite' : score > 3500 ? 'Great' : score > 1800 ? 'Solid' : score > 800 ? 'Modest' : 'Potato');

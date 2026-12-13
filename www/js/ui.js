@@ -1,17 +1,20 @@
 import * as G from './state.js';
-import { CATS, BY_ID, byCat, TIERS, SLOTS } from './parts.js';
-import { fitReason, totalRam } from './compat.js';
+import { CATS, BY_ID, byCat, SLOTS, MULTI } from './parts.js';
+import { fitReason, totalRam, styleScore } from './compat.js';
 import { boot, benchmark, thermals, GAMES, rating } from './sim.js';
 import { renderRig } from './rig.js';
-import { play, setSound } from './audio.js';
-import { playDust, playPaste } from './minigames.js';
+import * as audio from './audio.js';
+import { playDust, playPaste, playScrews, playCables, cancelMini, miniOpen } from './minigames.js';
 import { refreshFeed, ddgRefresh, feedUrl } from './prices.js';
+import { introActive, skipIntro } from './intro.js';
 import { APP_VERSION } from './config.js';
 
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ui = { tab: 'home', bench: 'build', more: 'inv', cat: 'gpu', q: '', sort: 'price', fit: false };
-let sheet = null;
+const ui = { tab: 'home', bench: 'build', more: 'inv', shop: 'new', cat: 'gpu', q: '', sort: 'price', fit: false };
+const navStack = [];
+let sheet = null, pendingYes = null, lastBench = null;
+const snap = () => ({ tab: ui.tab, bench: ui.bench, more: ui.more, shop: ui.shop });
 
 const IC = {
   home: '<path d="M4 11l8-7 8 7v9H5z"/>', orders: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
@@ -21,32 +24,69 @@ const IC = {
   cpu: '<rect x="7" y="7" width="10" height="10" rx="1"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>', cooler: '<circle cx="12" cy="12" r="8"/><path d="M12 12l4-4M12 12l-4-4M12 12v6"/>',
   ram: '<rect x="3" y="8" width="18" height="8" rx="1"/><path d="M6 16v2M10 16v2M14 16v2M18 16v2M7 11h2M12 11h2"/>', gpu: '<rect x="2" y="7" width="20" height="9" rx="2"/><circle cx="8" cy="11.5" r="2.5"/><circle cx="15" cy="11.5" r="2.5"/><path d="M5 19h6"/>',
   psu: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M13 8l-3 4h4l-3 4"/>', drive: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="12" cy="12" r="3"/>',
+  fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 2-6 5-6 1 4-1 6-5 6zM14 12c4 0 6 2 6 5-4 1-6-1-6-5zM12 14c0 4-2 6-5 6-1-4 1-6 5-6zM10 12c-4 0-6-2-6-5 4-1 6 1 6 5z"/>',
+  net: '<path d="M4 9a12 12 0 0 1 16 0M7 12.5a7.5 7.5 0 0 1 10 0M10 16a3 3 0 0 1 4 0"/><circle cx="12" cy="19" r="1"/>', rgb: '<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.4L12 16.7 6.4 20.2 8 13.8 3 9.5l6.5-.5z"/>',
+  paste: '<path d="M8 3h8v4l-1 2v10a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2V9L8 7z"/>', os: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', check: '<path d="M5 12l5 5 9-10"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', star: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
 };
 const ico = (n, c = '') => `<svg class="ico ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
-const LABEL = { case: 'Case', mobo: 'Motherboard', cpu: 'Processor', cooler: 'CPU cooler', ram: 'Memory', gpu: 'Graphics card', psu: 'Power supply', drive: 'Storage' };
+const LABEL = { case: 'Case', mobo: 'Motherboard', cpu: 'Processor', cooler: 'CPU cooler', ram: 'Memory', gpu: 'Graphics card', psu: 'Power supply', drive: 'Storage', fan: 'Case fans', net: 'Wi-Fi card', rgb: 'Lighting', os: 'Operating system', paste: 'Thermal paste' };
 const gb = n => (n >= 1000 ? n / 1000 + ' TB' : n + ' GB');
 export function spec(p) {
   switch (p.cat) {
     case 'cpu': return `${p.socket} · ${p.cores}C/${p.threads}T · ${p.tdp} W`;
-    case 'mobo': return `${p.socket} · ${p.ram} · ${p.form} · ${p.m2}× M.2`;
+    case 'mobo': return `${p.socket} · ${p.ram} · ${p.form} · ${p.m2}× M.2${p.wifi ? ' · Wi-Fi' : ''}`;
     case 'ram': return `${p.type} · ${p.gb} GB · ${p.mhz} MHz`;
     case 'gpu': return `${p.vram} GB · ${p.len} mm · ${p.power} W`;
     case 'psu': return `${p.watts} W · ${p.eff} · ${p.form}`;
     case 'drive': return `${p.kind === 'NVME' ? 'NVMe' : p.kind} · ${gb(p.gb)} · ${p.speed} MB/s`;
     case 'cooler': return `${p.type === 'aio' ? p.size + ' mm liquid' : 'Air · ' + p.size + ' mm tall'} · ${p.rating} W`;
-    case 'case': return `${p.forms.join('/')} · GPU ≤ ${p.maxGpu} mm`;
+    case 'case': return `${p.forms.join('/')} · GPU ≤ ${p.maxGpu} mm · ${p.fans} fans`;
+    case 'fan': return `120 mm · −${Math.round(p.bonus * 100)}% case heat${p.rgb ? ' · RGB' : ''}`;
+    case 'net': return p.gen;
+    case 'rgb': return `Style +${p.level}`;
+    case 'paste': return `Quality ×${p.grade}`;
+    case 'os': return p.win ? 'Runs Windows games' : 'Free · some games run slower';
   }
 }
 
-// ---------- plumbing ----------
+// ---------- settings application ----------
+const ACCENTS = { amber: ['#ffb020', '#1a1203'], cyan: ['#35d0ff', '#02161c'], green: ['#3ddc97', '#04170d'], pink: ['#ff6fb5', '#25061a'], violet: ['#a78bfa', '#120a2a'] };
+export function applySettings() {
+  const s = G.get().settings, r = document.documentElement, a = ACCENTS[s.accent] || ACCENTS.amber;
+  r.style.setProperty('--accent', a[0]); r.style.setProperty('--on-accent', a[1]); r.classList.toggle('rm', !!s.reduceMotion);
+  document.body.style.zoom = String((s.scale || 100) / 100);
+  audio.configure({ sound: s.sound, music: s.music, master: s.master, musicVol: s.musicVol, sfxVol: s.sfxVol, track: s.track });
+}
+const HAP = { click: 8, clack: 14, buy: 12, cash: [15, 30, 15], err: [30, 40, 30], crash: 90, pop: 140, level: [20, 40, 20, 40, 30], screw: 6, power: 40 };
+G.hooks.sfx = n => { audio.play(n); const s = G.get(); if (s && s.settings.haptics && navigator.vibrate && HAP[n]) { try { navigator.vibrate(HAP[n]); } catch { /* unsupported */ } } };
 export function toast(msg, kind = 'info') {
   const t = document.createElement('div'); t.className = 'toast ' + kind; t.setAttribute('role', 'status'); t.textContent = msg;
-  document.getElementById('toasts').appendChild(t); setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3000);
+  const box = document.getElementById('toasts'); while (box.children.length >= 3) box.firstChild.remove(); box.appendChild(t); setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3000);
 }
-G.hooks.toast = toast; G.hooks.sfx = play;
+G.hooks.toast = toast;
+
+// ---------- navigation (also drives the Android back button) ----------
+function go(patch) { navStack.push(snap()); if (navStack.length > 30) navStack.shift(); Object.assign(ui, patch); render(); }
+export function back() {
+  if (introActive()) { skipIntro(); return true; }
+  if (miniOpen()) { cancelMini(); return true; }
+  if (sheet) { closeSheet(); return true; }
+  if (navStack.length) { Object.assign(ui, navStack.pop()); render(); return true; }
+  if (ui.tab !== 'home') { ui.tab = 'home'; render(); return true; }
+  return false;
+}
+let lastBack = 0;
+export function onBackPressed(exitApp) {
+  if (back()) return;
+  if (Date.now() - lastBack < 2200) { exitApp(); return; }
+  lastBack = Date.now(); toast('Press back again to exit', 'warn');
+}
+
 const openSheet = (title, render) => { sheet = { title, render }; paintSheet(); };
-const closeSheet = () => { sheet = null; paintSheet(); };
+const closeSheet = () => { sheet = null; pendingYes = null; paintSheet(); };
+function ask(title, text, yes, label = 'Yes') { pendingYes = yes; openSheet(title, () => `<p>${esc(text)}</p><div class="btns"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="yes">${esc(label)}</button></div>`); }
 function paintSheet() {
   const el = document.getElementById('sheet');
   if (!sheet) { el.innerHTML = ''; el.classList.remove('open'); document.body.classList.remove('noscroll'); return; }
@@ -56,18 +96,14 @@ function paintSheet() {
   const nb = el.querySelector('.sheet-body'); if (nb) nb.scrollTop = st;
 }
 let rafPending = false;
-export function render() {
-  if (rafPending) return; rafPending = true;
-  requestAnimationFrame(() => { rafPending = false; paint(); });
-}
+export function render() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; paint(); }); }
 function paint() {
-  const S = G.get();
+  const S = G.get(); G.ensureQuests();
   const main = app.querySelector('main'); const st = main ? main.scrollTop : 0;
-  const [xp, xn] = G.xpInto();
-  const inc = G.incomePerMin();
-  app.innerHTML = `<header class="hud"><div class="brand"><b>Rig</b>smith</div><div class="hud-r"><div class="money" aria-label="Cash">${esc(G.fmt(S.money))}${inc ? `<small>+${esc(G.fmt(inc))}/min</small>` : ''}</div><div class="lvl" title="Level ${G.level()}"><span>Lv ${G.level()}</span><i style="--p:${Math.round(xp / xn * 100)}%"></i></div></div></header>
+  const [xp, xn] = G.xpInto(), inc = G.incomePerMin(), qd = G.questsDone();
+  app.innerHTML = `<header class="hud"><div class="brand"><b>Rig</b>smith</div><div class="hud-r"><div class="money" aria-label="Cash">${esc(G.fmt0(S.money))}${inc ? `<small>+${esc(G.fmt0(inc))}/min</small>` : ''}</div><div class="lvl" title="Level ${G.level()}"><span>Lv ${G.level()}</span><i style="--p:${Math.round(xp / xn * 100)}%"></i></div></div></header>
   <main id="main" tabindex="-1">${views[ui.tab]()}</main>
-  <nav class="tabs" aria-label="Main">${[['home', 'Home'], ['orders', 'Orders'], ['bench', 'Bench'], ['shop', 'Shop'], ['more', 'More']].map(([k, l]) => `<button data-act="tab" data-v="${k}" class="${ui.tab === k ? 'on' : ''}" aria-current="${ui.tab === k}">${ico(k)}<span>${l}</span>${k === 'orders' && S.activeId ? '<em></em>' : ''}</button>`).join('')}</nav>`;
+  <nav class="tabs" aria-label="Main">${[['home', 'Home'], ['orders', 'Orders'], ['bench', 'Bench'], ['shop', 'Shop'], ['more', 'More']].map(([k, l]) => `<button data-act="tab" data-v="${k}" class="${ui.tab === k ? 'on' : ''}" aria-current="${ui.tab === k}">${ico(k)}<span>${l}</span>${(k === 'orders' && S.activeId) || (k === 'more' && qd) ? '<em></em>' : ''}</button>`).join('')}</nav>`;
   const nm = app.querySelector('main'); if (nm) nm.scrollTop = st;
   if (sheet) paintSheet();
 }
@@ -77,12 +113,14 @@ const bar = p => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, p
 
 // ---------- HOME ----------
 function homeView() {
-  const S = G.get(), j = G.activeJob(), ev = G.marketEvent();
+  const S = G.get(), j = G.activeJob(), ev = G.marketEvent(), steps = G.guideSteps(), doneN = steps.filter(x => x[1]).length;
   let h = '';
-  if (S.stats.built + S.stats.repaired === 0) h += card(`<h2>Welcome to your workshop</h2><ol class="steps"><li>Open <b>Orders</b> and accept a customer job.</li><li>Visit the <b>Shop</b> and buy parts. The shop tells you what fits.</li><li>Assemble on the <b>Bench</b>, power on and benchmark.</li><li>Deliver for cash, then upgrade your shop.</li></ol>`, 'hero');
-  if (j) h += card(`<div class="row"><div><h3>Current order</h3><p><b>${esc(j.title)}</b> for ${esc(j.client)}</p></div>${chip(G.fmt(j.pay), 'gold')}</div><button class="btn primary wide" data-act="tab" data-v="bench">${j.kind === 'repair' ? 'Open repair desk' : 'Go to the bench'}</button>`);
+  if (S.settings.hints && doneN < steps.length) h += card(`<div class="row"><h3>Getting started</h3><small>${doneN}/${steps.length}</small></div>${bar(doneN / steps.length * 100)}<ul class="check">${steps.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ico(ok ? 'check' : 'x')}${esc(l)}</li>`).join('')}</ul>`, 'hero');
+  if (j) h += card(`<div class="row"><div><h3>Current order</h3><p><b>${esc(j.title)}</b> for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><button class="btn primary wide" data-act="tab" data-v="bench">${j.kind === 'repair' ? 'Open repair desk' : 'Go to the bench'}</button>`);
   else h += card(`<h3>No active order</h3><p class="muted">${S.jobs.length} customers are waiting.</p><button class="btn primary wide" data-act="tab" data-v="orders">Browse orders</button>`);
   if (G.dailyReady()) h += card(`<div class="row"><div><h3>Daily bonus ready</h3><p class="muted">Streak: day ${Math.min(7, S.daily.streak + 1)}</p></div><button class="btn gold" data-act="daily">Claim</button></div>`);
+  const qd = G.questsDone(); h += card(`<div class="row"><div><h3>Daily quests</h3><p class="muted small">${S.quests.list.filter(q => q.claimed).length}/3 claimed${qd ? ' · ' + qd + ' ready!' : ''}</p></div><button class="btn" data-act="goquests">Open</button></div>`);
+  h += card(`<div class="row"><div><h3>Reputation</h3><p class="muted small">${G.repName()} · ${Math.round(S.rep)}/100</p></div>${chip(ico('star') + ' ' + Math.round(S.rep))}</div>${bar(S.rep)}<p class="muted small">Higher reputation brings VIP customers who pay more.</p>`);
   h += card(`<h3>Market news</h3><p>${ev ? esc(ev.text) : 'Prices are calm this week.'}</p><p class="muted small">Prices ${S.feed.updated ? 'synced from ' + esc(S.feed.source) + ' · ' + new Date(S.feed.updated).toLocaleDateString() : 'use catalogue values'}</p>`);
   h += card(`<h3>Your shop</h3><div class="grid3"><div><b>${S.stats.built}</b><small>PCs built</small></div><div><b>${S.stats.repaired}</b><small>Repairs</small></div><div><b>${S.stats.best || '–'}</b><small>Best score</small></div></div>`);
   return h;
@@ -91,24 +129,28 @@ function homeView() {
 // ---------- ORDERS ----------
 function orderCard(j, active) {
   const S = G.get(), left = Math.max(0, j.exp - G.day());
-  const reqs = j.kind === 'build' ? `<ul class="reqs"><li>CPU index ≥ ${j.req.cpu}</li><li>GPU index ≥ ${j.req.gpu}</li><li>${j.req.ram} GB RAM</li><li>${gb(j.req.storage)} SSD</li></ul>` : `<p class="muted">Symptom: ${esc(j.brief)}</p>`;
-  return card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">${esc(j.client)} · ${esc(j.persona)}</p></div><div class="right">${chip(G.fmt(j.pay), 'gold')}<small class="muted">${j.kind === 'repair' ? 'Repair' : 'Build'} · T${j.tier}</small></div></div>${reqs}<div class="row"><small class="muted">${active ? 'In progress' : left + ' day' + (left === 1 ? '' : 's') + ' left'} · +${j.xp} XP</small>${active ? `<button class="btn" data-act="drop">Drop</button>` : `<button class="btn primary" data-act="accept" data-id="${j.id}" ${S.activeId ? 'disabled' : ''}>Accept</button>`}</div>`, active ? 'active' : '');
+  let reqs;
+  if (j.kind === 'build') { const r = j.req; reqs = `<ul class="reqs"><li>CPU ≥ ${r.cpu}</li><li>GPU ≥ ${r.gpu}</li><li>${r.ram} GB RAM</li><li>${gb(r.storage)} SSD</li>${r.win ? '<li>Windows</li>' : ''}${r.wifi ? '<li>Wi-Fi</li>' : ''}${r.style ? '<li>Style ≥ ' + r.style + '</li>' : ''}</ul>`; }
+  else reqs = `<p class="muted">Symptom: ${esc(j.brief)}</p>`;
+  const tags = (j.vip ? chip('VIP', 'gold') : '') + (j.urgent ? chip('Hurry', 'warn') : '');
+  return card(`<div class="row"><div><h3>${esc(j.title)} ${tags}</h3><p class="muted small">${esc(j.client)} · ${esc(j.persona)}</p></div><div class="right">${chip(G.fmt0(j.pay), 'gold')}<small class="muted">${j.kind === 'repair' ? 'Repair' : 'Build'} · T${j.tier}</small></div></div>${reqs}<div class="row"><small class="muted">${active ? 'In progress' : left + ' day' + (left === 1 ? '' : 's') + ' left'} · +${j.xp} XP</small>${active ? `<button class="btn" data-act="drop">Drop</button>` : `<button class="btn primary" data-act="accept" data-id="${j.id}" ${S.activeId ? 'disabled' : ''}>Accept</button>`}</div>`, active ? 'active' : '');
 }
 function ordersView() {
   const S = G.get(), a = G.activeJob(); G.ensureJobs();
-  let h = '<h2 class="sec">Orders</h2>';
-  if (a) h += orderCard(a, true);
+  let h = '<h2 class="sec">Orders</h2>'; if (a) h += orderCard(a, true);
   const open = S.jobs.filter(j => j.id !== S.activeId);
-  h += `<p class="muted small">Board slots: ${open.length}/${3 + S.up.bench} · New customers walk in as days pass (a day is 15 minutes).</p>`;
+  h += `<p class="muted small">Board slots: ${open.length}/${3 + S.up.bench} · A game day is 15 minutes · Dropping an order costs reputation.</p>`;
   h += open.map(j => orderCard(j, false)).join('') || card('<p class="muted">No customers right now. Check back soon.</p>');
   return h;
 }
 
 // ---------- BENCH ----------
 function slotRows(b) {
-  const g = u => G.invPart(u);
-  const row = (slot, arr) => `<div class="slot ${arr.length ? 'on' : ''}" data-act="slot" data-slot="${slot}" tabindex="0" role="button">${ico(slot)}<div><b>${LABEL[slot]}</b><small>${arr.length ? arr.map(p => esc(p.name)).join(' + ') : 'Empty. Tap to install'}</small></div><span>${arr.length ? '✓' : '+'}</span></div>`;
-  return SLOTS.map(s => row(s, s === 'ram' ? b.ram.map(g).filter(Boolean) : s === 'drive' ? b.drives.map(g).filter(Boolean) : b[s] ? [g(b[s])] : [])).join('');
+  const g = u => G.invPart(u), key = { drive: 'drives', fan: 'fans' };
+  return SLOTS.map(s => {
+    const arr = MULTI.includes(s) ? b[key[s] || s].map(g).filter(Boolean) : b[s] ? [g(b[s])] : [];
+    return `<div class="slot ${arr.length ? 'on' : ''}" data-act="slot" data-slot="${s}" tabindex="0" role="button">${ico(s)}<div><b>${LABEL[s]}</b><small>${arr.length ? arr.map(p => esc(p.name)).join(' + ') : (s === 'fan' || s === 'net' || s === 'rgb' ? 'Optional. Tap to add' : 'Empty. Tap to install')}</small></div><span>${arr.length ? '✓' : '+'}</span></div>`;
+  }).join('');
 }
 function benchView() {
   const seg = `<div class="seg">${[['build', 'Build'], ['repair', 'Repair desk']].map(([k, l]) => `<button data-act="benchtab" data-v="${k}" class="${ui.bench === k ? 'on' : ''}">${l}${k === 'repair' && G.activeJob() && G.activeJob().kind === 'repair' ? ' •' : ''}</button>`).join('')}</div>`;
@@ -120,27 +162,27 @@ function buildView() {
   let h = '';
   if (j && j.kind === 'build') {
     const bm = benchmark(v, ex), c = G.checkReq(j, v, bm);
-    h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt(j.pay), 'gold')}</div><ul class="check">${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ico(ok ? 'check' : 'x')}${esc(l)}</li>`).join('')}</ul>`, 'active');
+    h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><ul class="check">${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ico(ok ? 'check' : 'x')}${esc(l)}</li>`).join('')}</ul>`, 'active');
   }
-  h += `<div class="rigwrap">${renderRig(v, { powered: b.powered, dust: b.dust })}</div>`;
-  h += `<div class="stats"><div><small>Draw</small><b>${draw} W</b></div><div><small>PSU</small><b class="${v.psu && v.psu.watts < draw ? 'bad' : ''}">${v.psu ? v.psu.watts + ' W' : '–'}</b></div><div><small>Temp °C</small><b class="${t.cpu > 90 || t.gpu > 90 ? 'bad' : ''}">${v.cpu ? t.cpu : '–'} / ${v.gpu ? t.gpu : '–'}</b></div><div><small>RAM</small><b>${totalRam(v) || '–'} GB</b></div></div>`;
-  h += `<div class="btns"><button class="btn primary" data-act="power">${b.powered ? '⟳ Restart' : '⏻ Power on'}</button><button class="btn" data-act="bench-run">Benchmark</button><button class="btn" data-act="tune">Overclock</button><button class="btn" data-act="paste">Paste</button></div>`;
+  h += `<div class="rigwrap">${renderRig(v, { powered: b.powered, dust: b.dust, rgbColor: b.look.rgb })}</div>`;
+  h += `<div class="stats"><div><small>Draw</small><b>${draw} W</b></div><div><small>PSU</small><b class="${v.psu && v.psu.watts < draw ? 'bad' : ''}">${v.psu ? v.psu.watts + ' W' : '–'}</b></div><div><small>Temp °C</small><b class="${t.cpu > 90 || t.gpu > 90 ? 'bad' : ''}">${v.cpu ? t.cpu : '–'} / ${v.gpu ? t.gpu : '–'}</b></div><div><small>RAM</small><b>${totalRam(v) || '–'} GB</b></div><div><small>Style</small><b>${styleScore(v).toFixed(1)}</b></div></div>`;
+  h += `<div class="btns"><button class="btn primary" data-act="power">${b.powered ? '⟳ Restart' : '⏻ Power on'}</button><button class="btn" data-act="bench-run">Benchmark</button><button class="btn" data-act="finish">Tune &amp; finish</button><button class="btn" data-act="shopfor" data-v="${firstMissing(v)}">Buy parts</button></div>`;
   if (j && j.kind === 'build') h += `<button class="btn gold wide" data-act="deliver">Deliver to ${esc(j.client)}</button>`;
-  h += `<h3 class="sec">Parts</h3><div class="slots">${slotRows(b)}</div><button class="btn wide ghost" data-act="teardown">Take everything apart</button>`;
-  return h;
+  return h + `<h3 class="sec">Parts</h3><div class="slots">${slotRows(b)}</div>`;
 }
+const firstMissing = v => ['case', 'mobo', 'cpu', 'cooler', 'ram', 'gpu', 'psu', 'drive', 'os'].find(s => (s === 'ram' ? !v.ram.length : s === 'drive' ? !v.drives.length : !v[s])) || 'case';
 
-// repair desk
+const TOOL_MINI = { screws: 'Mini-game', dust: 'Mini-game', paste: 'Mini-game', cables: 'Mini-game' };
 function repairView() {
   const j = G.activeJob();
   if (!j || j.kind !== 'repair') return card('<h3>No repair job</h3><p class="muted">Accept a repair order, then bring the PC here to diagnose it.</p><button class="btn primary wide" data-act="tab" data-v="orders">Browse orders</button>');
-  const S = G.get(), f = G.FAULTS[j.fault], v = G.repairPC(j), L = S.up.tool;
+  const S = G.get(), v = G.repairPC(j), L = S.up.tool;
   const o = { dust: j.fault === 'dust' ? 1 : 0.08, tilt: j.fault === 'gpu_unseated', deadFan: j.fault === 'fan_dead', deadPsu: j.fault === 'psu_dead', powered: false };
-  let h = card(`<div class="row"><div><h3>${esc(j.client)}'s PC</h3><p class="muted small">${esc(j.persona)} · repair</p></div>${chip(G.fmt(j.pay), 'gold')}</div><p>${esc(j.brief)}</p>`, 'active');
+  let h = card(`<div class="row"><div><h3>${esc(j.client)}'s PC ${j.urgent ? chip('Hurry', 'warn') : ''}</h3><p class="muted small">${esc(j.persona)} · repair</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><p>${esc(j.brief)}</p>`, 'active');
   h += `<div class="rigwrap">${renderRig(v, o)}</div>`;
   h += `<h3 class="sec">Diagnose <small class="muted">${j.rep.clues.length} test(s) · ${j.rep.wrong} wrong fix(es)</small></h3><p class="muted small">Fewer tests and no wrong fixes earn more stars.</p><div class="tools">`;
   h += G.TOOLS.map(t => { const lock = t.lvl > L, used = j.rep.used[t.id]; const clue = j.rep.clues.find(c => c.tool === t.id); return `<button class="tool ${used ? 'used' : ''}" data-act="tool" data-id="${t.id}" ${lock || used ? 'disabled' : ''}>${lock ? ico('lock') : ''}<b>${t.name}</b><small>${lock ? 'Needs toolkit upgrade ' + t.lvl : used ? esc(clue.text) : esc(t.desc)}</small></button>`; }).join('') + '</div>';
-  h += `<h3 class="sec">Fix it</h3><div class="slots">${G.REPAIR_ACTIONS.map(a => `<div class="slot on" data-act="fix" data-id="${a.id}" tabindex="0" role="button"><div><b>${esc(a.label)}</b><small>${a.cat ? 'Uses a part' : a.mini ? 'Mini-game' : 'Free'}</small></div><span>›</span></div>`).join('')}</div>`;
+  h += `<h3 class="sec">Fix it</h3><div class="slots">${G.REPAIR_ACTIONS.map(a => `<div class="slot on" data-act="fix" data-id="${a.id}" tabindex="0" role="button"><div><b>${esc(a.label)}</b><small>${a.cat ? 'Uses a part' : a.mini ? TOOL_MINI[a.mini] : 'Free'}</small></div><span>›</span></div>`).join('')}</div>`;
   return h;
 }
 
@@ -148,27 +190,35 @@ function repairView() {
 function shopList() {
   const S = G.get(), v = G.view();
   let items = byCat(ui.cat).filter(p => !ui.q || p.name.toLowerCase().includes(ui.q.toLowerCase()));
-  const why = p => (ui.cat === 'case' ? fitReason(v, 'case', p) : fitReason(v, ui.cat, p));
-  const anyBuild = SLOTS.some(s => (s === 'ram' ? v.ram.length : s === 'drive' ? v.drives.length : v[s]));
+  const why = p => (MULTI.includes(ui.cat) || ['case', 'mobo', 'cpu', 'cooler', 'gpu', 'psu', 'net', 'rgb', 'os'].includes(ui.cat) ? fitReason(v, ui.cat, p) : null);
+  const anyBuild = SLOTS.some(s => (MULTI.includes(s) ? v[{ drive: 'drives', fan: 'fans' }[s] || s].length : v[s]));
   if (ui.fit && anyBuild) items = items.filter(p => !why(p));
-  const key = { price: p => G.priceUSD(p.id), name: p => p.name, perf: p => -(p.perf || p.gb || p.watts || p.rating || p.maxGpu || 0) }[ui.sort];
+  const key = { price: p => G.priceUSD(p.id), name: p => p.name, perf: p => -(p.perf || p.gb || p.watts || p.rating || p.maxGpu || p.bonus || p.level || p.grade || 0) }[ui.sort];
   items.sort((a, b) => (key(a) > key(b) ? 1 : -1));
   return items.map(p => {
-    const own = S.inv.filter(i => i.pid === p.id).length, tr = G.trend(p.id), r = anyBuild ? why(p) : null;
-    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${anyBuild ? `<small class="${r ? 'bad' : 'good'}">${r ? '✗ ' + esc(r) : '✓ Fits your build'}</small>` : ''}${own ? `<small class="muted">You own ${own}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${tr ? `<small class="${tr > 0 ? 'bad' : 'good'}">${tr > 0 ? '▲' : '▼'} ${Math.abs(tr).toFixed(0)}</small>` : ''}<button class="btn primary sm" data-act="buy" data-id="${p.id}">Buy</button></div></article>`;
+    const own = S.inv.filter(i => i.pid === p.id).length, tr = G.trend(p.id), r = anyBuild && ui.cat !== 'paste' ? why(p) : null;
+    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${anyBuild && ui.cat !== 'paste' ? `<small class="${r ? 'bad' : 'good'}">${r ? '✗ ' + esc(r) : '✓ Fits your build'}</small>` : ''}${own ? `<small class="muted">You own ${own}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${tr ? `<small class="${tr > 0 ? 'bad' : 'good'}">${tr > 0 ? '▲' : '▼'} ${Math.abs(tr).toFixed(0)}</small>` : ''}<div class="mini-row"><button class="icon-btn sm" data-act="info" data-id="${p.id}" aria-label="Details">${ico('info')}</button><button class="btn primary sm" data-act="buy" data-id="${p.id}">Buy</button></div></div></article>`;
   }).join('') || '<p class="muted">Nothing matches.</p>';
 }
+function usedView() {
+  const list = G.usedList(), S = G.get();
+  return `<p class="muted small">Second-hand parts at a discount. About 1 in 5 is dead. Pay $12 to test a part before you buy. New listings appear every game day.</p>` + (list.map(l => {
+    const p = BY_ID[l.pid], tested = S.used.tested[l.id];
+    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${l.cond}%</small>${tested ? `<small class="${l.bad ? 'bad' : 'good'}">${l.bad ? '✗ Tested: defective' : '✓ Tested: works'}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(l.price))}</b><div class="mini-row">${tested ? '' : `<button class="btn sm" data-act="testused" data-id="${l.id}">Test $12</button>`}<button class="btn primary sm" data-act="buyused" data-id="${l.id}">Buy</button></div></div></article>`;
+  }).join('') || '<p class="muted">Sold out. Check back soon.</p>');
+}
 function shopView() {
-  return `<h2 class="sec">Parts shop</h2><div class="chips" role="tablist">${CATS.map(c => `<button class="cat ${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-v="${c.id}">${ico(c.id)}${c.label}</button>`).join('')}</div>
+  const seg = `<div class="seg">${[['new', 'New parts'], ['used', 'Used market']].map(([k, l]) => `<button data-act="shopmode" data-v="${k}" class="${ui.shop === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  if (ui.shop === 'used') return seg + usedView();
+  return seg + `<div class="chips" role="tablist">${CATS.map(c => `<button class="cat ${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-v="${c.id}">${ico(c.id)}${c.label}</button>`).join('')}</div>
   <div class="tools-row"><input id="q" type="search" placeholder="Search parts" value="${esc(ui.q)}" aria-label="Search parts"><select id="sort" aria-label="Sort"><option value="price" ${ui.sort === 'price' ? 'selected' : ''}>Price</option><option value="perf" ${ui.sort === 'perf' ? 'selected' : ''}>Power</option><option value="name" ${ui.sort === 'name' ? 'selected' : ''}>Name</option></select></div>
-  <label class="check-row"><input type="checkbox" id="fit" ${ui.fit ? 'checked' : ''}> Only parts that fit my current build</label>
-  <div id="plist">${shopList()}</div><p class="muted small">Prices follow the live market feed and move a little every game day.</p>`;
+  <label class="check-row"><input type="checkbox" id="fit" ${ui.fit ? 'checked' : ''}> Only parts that fit my current build</label><div id="plist">${shopList()}</div><p class="muted small">Prices follow the live market feed and move a little every game day.</p>`;
 }
 
 // ---------- MORE ----------
 function moreView() {
-  const seg = [['inv', 'Inventory'], ['up', 'Upgrades'], ['market', 'Market'], ['stats', 'Progress'], ['settings', 'Settings']];
-  return `<div class="seg scroll">${seg.map(([k, l]) => `<button data-act="moretab" data-v="${k}" class="${ui.more === k ? 'on' : ''}">${l}</button>`).join('')}</div>` + ({ inv: invView, up: upView, market: marketView, stats: statsView, settings: settingsView }[ui.more])();
+  const seg = [['inv', 'Inventory'], ['up', 'Workshop'], ['quests', 'Quests'], ['hall', 'Hall'], ['market', 'Market'], ['stats', 'Progress'], ['settings', 'Settings']];
+  return `<div class="seg scroll">${seg.map(([k, l]) => `<button data-act="moretab" data-v="${k}" class="${ui.more === k ? 'on' : ''}">${l}${k === 'quests' && G.questsDone() ? ' •' : ''}</button>`).join('')}</div>` + ({ inv: invView, up: upView, quests: questsView, hall: hallView, market: marketView, stats: statsView, settings: settingsView }[ui.more])();
 }
 function invView() {
   const S = G.get();
@@ -184,11 +234,22 @@ function upView() {
   const S = G.get(); let h = '<h3 class="sec">Workshop</h3>';
   for (const [k, u] of Object.entries(G.UPG)) {
     const lv = S.up[k], maxed = lv >= u.max;
-    h += card(`<div class="row"><div><h3>${u.name} <small class="muted">Lv ${lv}/${u.max}</small></h3><p class="muted small">${u.desc}</p></div><button class="btn primary" data-act="upgrade" data-id="${k}" ${maxed ? 'disabled' : ''}>${maxed ? 'Maxed' : esc(G.fmt(u.costs[lv]))}</button></div>`);
+    h += card(`<div class="row"><div><h3>${u.name} <small class="muted">Lv ${lv}/${u.max}</small></h3><p class="muted small">${u.desc}</p></div><button class="btn primary" data-act="upgrade" data-id="${k}" ${maxed ? 'disabled' : ''}>${maxed ? 'Maxed' : esc(G.fmt0(u.costs[lv]))}</button></div>`);
   }
+  h += `<h3 class="sec">Mining room <small class="muted">crypto is ${G.cryptoMood() > 1.2 ? 'booming' : G.cryptoMood() < 1 ? 'slumping' : 'steady'} (×${G.cryptoMood().toFixed(2)})</small></h3>`;
+  h += S.miners.length ? S.miners.map((m, i) => card(`<div class="row"><div><h3>${esc(m.name)}</h3><p class="muted small">${m.hash} hash · ${m.draw} W</p></div><div class="right"><b class="good">+${esc(G.fmt0(G.minerIncome(m)))}/min</b><button class="btn sm danger" data-act="stopmine" data-id="${i}">Scrap</button></div></div>`)).join('') : card(`<p class="muted small">${S.up.mine ? 'Build a PC with a graphics card, benchmark it, then open Tune &amp; finish › Move to mining room.' : 'Upgrade the mining room first.'}</p>`);
   h += `<h3 class="sec">Staff <small class="muted">earn while you're away (up to 6 h)</small></h3>`;
-  h += G.TECHS.map((t, i) => card(`<div class="row"><div><h3>${t.name} <small class="muted">×${S.techs[i]}</small></h3><p class="muted small">+${esc(G.fmt(t.rate))}/min each · needs level ${t.lvl}</p></div><button class="btn primary" data-act="hire" data-id="${i}" ${G.level() < t.lvl || S.techs[i] >= 8 ? 'disabled' : ''}>${esc(G.fmt(G.techCost(i)))}</button></div>`)).join('');
+  h += G.TECHS.map((t, i) => card(`<div class="row"><div><h3>${t.name} <small class="muted">×${S.techs[i]}</small></h3><p class="muted small">+${esc(G.fmt0(t.rate))}/min each · needs level ${t.lvl}</p></div><button class="btn primary" data-act="hire" data-id="${i}" ${G.level() < t.lvl || S.techs[i] >= 8 ? 'disabled' : ''}>${esc(G.fmt0(G.techCost(i)))}</button></div>`)).join('');
+  h += `<h3 class="sec">Decor</h3>` + G.DECOR.map(d => card(`<div class="row"><div><h3>${d.name}</h3><p class="muted small">${d.bonus}</p></div>${S.decor[d.id] ? chip('Owned') : `<button class="btn primary" data-act="decor" data-id="${d.id}">${esc(G.fmt0(d.cost))}</button>`}</div>`)).join('');
   return h;
+}
+function questsView() {
+  const S = G.get(); G.ensureQuests();
+  return `<p class="muted small">New quests every day. Rewards are cash and XP.</p>` + S.quests.list.map((q, i) => card(`<div class="row"><div><h3>${esc(q.text)}</h3><p class="muted small">Reward ${esc(G.fmt0(q.reward))} + 40 XP</p></div>${q.claimed ? chip('Done') : `<button class="btn ${q.prog >= q.goal ? 'gold' : ''}" data-act="quest" data-id="${i}" ${q.prog >= q.goal ? '' : 'disabled'}>Claim</button>`}</div>${bar(q.prog / q.goal * 100)}<small class="muted">${q.type === 'bench' || q.type === 'earn' ? Math.round(q.prog).toLocaleString() + ' / ' + q.goal.toLocaleString() : q.prog + ' / ' + q.goal}</small>`)).join('');
+}
+function hallView() {
+  const S = G.get();
+  return `<p class="muted small">Your best benchmarked builds. Save one from the benchmark results screen.</p>` + (S.hall.length ? S.hall.map((h, i) => card(`<div class="row"><div><h3>#${i + 1} ${esc(h.name)}</h3><p class="muted small">${esc(h.cpu || '')}<br>${esc(h.gpu || 'Integrated graphics')}</p></div><div class="score sm"><b>${h.score.toLocaleString()}</b><span>${rating(h.score)}</span></div></div>`)).join('') : card('<p class="muted">Nothing here yet. Benchmark a PC and save it.</p>'));
 }
 function spark(vals, w = 90, h = 26) {
   const mn = Math.min(...vals), mx = Math.max(...vals), r = mx - mn || 1;
@@ -196,102 +257,130 @@ function spark(vals, w = 90, h = 26) {
 }
 function marketView() {
   const d = G.day(), ev = G.marketEvent(); let h = card(`<h3>This week</h3><p>${ev ? esc(ev.text) : 'Calm market.'}</p>`);
-  const movers = byCat(ui.cat === 'case' ? 'gpu' : ui.cat);
-  h += `<div class="chips">${CATS.map(c => `<button class="cat ${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-v="${c.id}">${ico(c.id)}${c.label}</button>`).join('')}</div>`;
-  h += movers.map(p => { const hist = []; for (let i = 14; i >= 0; i--) hist.push(G.priceUSD(p.id, Math.max(0, d - i))); const ch = hist[14] - hist[0]; return `<article class="part"><div class="pinfo"><b>${esc(p.name)}</b><small class="muted">${ch >= 0 ? '▲' : '▼'} ${esc(G.fmt(Math.abs(ch)))} over 14 days</small></div><div class="pbuy ${ch > 0 ? 'bad' : 'good'}">${spark(hist)}<b>${esc(G.fmt(hist[14]))}</b></div></article>`; }).join('');
+  h += `<div class="chips">${CATS.filter(c => c.id !== 'os').map(c => `<button class="cat ${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-v="${c.id}">${ico(c.id)}${c.label}</button>`).join('')}</div>`;
+  h += byCat(ui.cat === 'os' ? 'gpu' : ui.cat).map(p => { const hist = []; for (let i = 14; i >= 0; i--) hist.push(G.priceUSD(p.id, Math.max(0, d - i))); const ch = hist[14] - hist[0]; return `<article class="part"><div class="pinfo"><b>${esc(p.name)}</b><small class="muted">${ch >= 0 ? '▲' : '▼'} ${esc(G.fmt(Math.abs(ch)))} over 14 days</small></div><div class="pbuy ${ch > 0 ? 'bad' : 'good'}">${spark(hist)}<b>${esc(G.fmt(hist[14]))}</b></div></article>`; }).join('');
   return h;
 }
 function statsView() {
-  const S = G.get(); const st = S.stats;
-  return card(`<div class="grid3"><div><b>${st.built}</b><small>PCs built</small></div><div><b>${st.repaired}</b><small>Repairs</small></div><div><b>${st.best || '–'}</b><small>Best score</small></div><div><b>${esc(G.fmt(st.earned))}</b><small>Earned</small></div><div><b>${st.burned}</b><small>Parts burned</small></div><div><b>${st.crashes}</b><small>Crashes</small></div></div>`)
+  const S = G.get(), st = S.stats;
+  return card(`<div class="grid3"><div><b>${st.built}</b><small>PCs built</small></div><div><b>${st.repaired}</b><small>Repairs</small></div><div><b>${st.best || '–'}</b><small>Best score</small></div><div><b>${esc(G.fmt0(st.earned))}</b><small>Earned</small></div><div><b>${st.pcsSold}</b><small>PCs sold</small></div><div><b>${st.burned}</b><small>Parts burned</small></div></div>`)
     + `<h3 class="sec">Achievements</h3>` + G.ACH.map(a => `<div class="ach ${S.ach[a.id] ? 'got' : ''}">${ico(S.ach[a.id] ? 'check' : 'lock')}<div><b>${a.name}</b><small>${a.desc}</small></div></div>`).join('');
 }
+const rangeRow = (label, key, val, extra = '') => `<label class="field">${label}: <b id="v-${key}">${Math.round(val * (key === 'scale' ? 1 : 100))}${key === 'scale' ? '%' : '%'}</b><input type="range" data-set="${key}" min="${key === 'scale' ? 85 : 0}" max="${key === 'scale' ? 125 : 100}" step="${key === 'scale' ? 5 : 5}" value="${Math.round(val * (key === 'scale' ? 1 : 100))}" ${extra}></label>`;
+const toggle = (label, key, on, hint = '') => `<div class="row tg"><div><span>${label}</span>${hint ? `<small class="muted">${hint}</small>` : ''}</div><button class="btn sm ${on ? 'primary' : ''}" role="switch" aria-checked="${on}" data-act="toggle" data-v="${key}">${on ? 'On' : 'Off'}</button></div>`;
 function settingsView() {
-  const S = G.get(), f = S.feed;
-  return card(`<h3>Display</h3><div class="row"><span>Currency</span><div class="seg tight"><button data-act="cur" data-v="USD" class="${S.settings.cur === 'USD' ? 'on' : ''}">USD $</button><button data-act="cur" data-v="BDT" class="${S.settings.cur === 'BDT' ? 'on' : ''}">BDT ৳</button></div></div><div class="row"><span>Sound</span><button class="btn sm" data-act="sound">${S.settings.sound ? 'On' : 'Off'}</button></div>`)
+  const S = G.get(), s = S.settings, f = S.feed;
+  const swatches = Object.entries(ACCENTS).map(([k, [c]]) => `<button class="swatch ${s.accent === k ? 'on' : ''}" style="background:${c}" data-act="accent" data-v="${k}" aria-label="${k} theme"></button>`).join('');
+  return card(`<h3>Sound &amp; music</h3>${toggle('Sound effects', 'sound', s.sound)}${rangeRow('Effects volume', 'sfxVol', s.sfxVol)}${toggle('Music', 'music', s.music)}${rangeRow('Music volume', 'musicVol', s.musicVol)}${rangeRow('Master volume', 'master', s.master)}
+    <label class="field">Music track<select id="track">${audio.TRACK_LIST.map(t => `<option value="${t.id}" ${s.track === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>${toggle('Vibration', 'haptics', s.haptics, 'Haptic feedback on supported phones')}`)
+    + card(`<h3>Display</h3><div class="row"><span>Currency</span><div class="seg tight"><button data-act="cur" data-v="USD" class="${s.cur === 'USD' ? 'on' : ''}">USD $</button><button data-act="cur" data-v="BDT" class="${s.cur === 'BDT' ? 'on' : ''}">BDT ৳</button></div></div><div class="row tg"><span>Accent colour</span><div class="swatches">${swatches}</div></div>${rangeRow('Interface size', 'scale', s.scale)}${toggle('Reduce motion', 'reduceMotion', s.reduceMotion, 'Fewer animations')}${toggle('Opening animation', 'intro', s.intro)}`)
+    + card(`<h3>Gameplay</h3>${toggle('Ask before dangerous actions', 'confirm', s.confirm, 'Take apart, scrap, reset')}${toggle('Show hints', 'hints', s.hints, 'Getting-started checklist')}<button class="btn wide" data-act="howto">How to play</button>`)
     + card(`<h3>Live prices</h3><p class="muted small">Source: ${esc(f.source)} · ${f.updated ? new Date(f.updated).toLocaleString() : 'never'}<br>1 USD = ${f.fx} BDT</p><p class="muted small">A GitHub workflow searches DuckDuckGo for every part price every two days and publishes it. The app downloads that file.</p><label class="field">Price feed URL<input id="feed" value="${esc(feedUrl())}" placeholder="https://raw.githubusercontent.com/you/repo/main/www/data/prices.json"></label><div class="btns"><button class="btn primary" data-act="feed">Refresh prices</button><button class="btn" data-act="ddg">Search DuckDuckGo now</button></div>`)
-    + card(`<h3>Save data</h3><div class="btns"><button class="btn" data-act="export">Export</button><button class="btn" data-act="import">Import</button><button class="btn danger" data-act="reset">Reset</button></div>`)
+    + card(`<h3>Save data</h3><div class="btns"><button class="btn" data-act="export">Export</button><button class="btn" data-act="import">Import</button><button class="btn danger" data-act="reset">Reset game</button></div>`)
     + card(`<h3>About</h3><p class="muted small">Rigsmith ${APP_VERSION}. An original PC building and repair game. No ads. No purchases. Works offline.</p>`);
 }
-
 const views = { home: homeView, orders: ordersView, bench: benchView, shop: shopView, more: moreView };
 
 // ---------- sheets / flows ----------
 function pickerSheet(slot) {
-  const S = G.get(), b = S.build;
-  const cat = slot; const label = LABEL[slot];
+  const S = G.get(), b = S.build, label = LABEL[slot], key = { drive: 'drives', fan: 'fans' };
   openSheet(label, () => {
     const v = G.view();
-    const inst = slot === 'ram' ? b.ram : slot === 'drive' ? b.drives : b[slot] ? [b[slot]] : [];
-    let h = inst.length ? '<h4>Installed</h4>' + inst.map(u => { const p = G.invPart(u); return `<article class="part"><div class="pimg">${ico(cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div><div class="pbuy"><button class="btn sm danger" data-act="unslot" data-slot="${slot}" data-id="${u}">Remove</button></div></article>`; }).join('') : '';
-    const own = S.inv.filter(i => BY_ID[i.pid].cat === cat && !G.isInstalled(i.uid));
+    const inst = MULTI.includes(slot) ? b[key[slot] || slot] : b[slot] ? [b[slot]] : [];
+    let h = inst.length ? '<h4>Installed</h4>' + inst.map(u => { const p = G.invPart(u); return `<article class="part"><div class="pimg">${ico(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div><div class="pbuy"><button class="btn sm danger" data-act="unslot" data-slot="${slot}" data-id="${u}">Remove</button></div></article>`; }).join('') : '';
+    const own = S.inv.filter(i => BY_ID[i.pid].cat === slot && !G.isInstalled(i.uid));
     h += '<h4>In your rack</h4>';
-    h += own.length ? own.map(i => { const p = BY_ID[i.pid], r = fitReason(v, slot, p); return `<article class="part"><div class="pimg">${ico(cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${r ? `<small class="bad">✗ ${esc(r)}</small>` : '<small class="good">✓ Fits</small>'}</div><div class="pbuy"><button class="btn primary sm" data-act="install" data-slot="${slot}" data-id="${i.uid}" ${r ? 'disabled' : ''}>Install</button></div></article>`; }).join('')
-      : `<p class="muted">You don't own any ${label.toLowerCase()} parts.</p><button class="btn primary wide" data-act="shopfor" data-v="${cat}">Open the shop</button>`;
+    h += own.length ? own.map(i => { const p = G.partOf(i), r = fitReason(v, slot, p); return `<article class="part"><div class="pimg">${ico(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${Math.round(i.cond)}%</small>${r ? `<small class="bad">✗ ${esc(r)}</small>` : '<small class="good">✓ Fits</small>'}</div><div class="pbuy"><button class="btn primary sm" data-act="install" data-slot="${slot}" data-id="${i.uid}" ${r ? 'disabled' : ''}>Install</button></div></article>`; }).join('')
+      : `<p class="muted">You don't own any ${label.toLowerCase()} parts.</p><button class="btn primary wide" data-act="shopfor" data-v="${slot}">Open the shop</button>`;
     return h;
   });
 }
+function infoSheet(pid) {
+  const p = BY_ID[pid], v = G.view(), d = G.day();
+  const rows = []; const add = (k, val) => rows.push([k, val]);
+  Object.entries(p).forEach(([k, val]) => { if (['id', 'cat', 'name', 'price', 'color'].includes(k)) return; add(k, Array.isArray(val) ? val.join(', ') : typeof val === 'boolean' ? (val ? 'Yes' : 'No') : val); });
+  const METRIC = { cpu: ['perf', 'Gaming index'], gpu: ['perf', 'Graphics index'], ram: ['gb', 'GB'], psu: ['watts', 'Watts'], drive: ['speed', 'MB/s'], cooler: ['rating', 'Watts held'], fan: ['bonus', 'Airflow'], case: ['airflow', 'Airflow (lower is better)'], mobo: ['m2', 'M.2 slots'] };
+  let cmp = ''; const m = METRIC[p.cat];
+  if (m) { const cur = MULTI.includes(p.cat) ? null : v[p.cat]; if (cur && cur.id !== p.id && cur[m[0]]) { const diff = (p[m[0]] - cur[m[0]]) / cur[m[0]] * 100; cmp = `<p class="${(p.cat === 'case' ? diff < 0 : diff > 0) ? 'good' : 'bad'}">${diff > 0 ? '+' : ''}${diff.toFixed(0)}% ${m[1]} vs your ${esc(cur.name)}</p>`; } }
+  const hist = []; for (let i = 14; i >= 0; i--) hist.push(G.priceUSD(pid, Math.max(0, d - i)));
+  openSheet(p.name, () => `<div class="row"><div><h3>${esc(G.fmt(G.priceUSD(pid)))}</h3><small class="muted">15-day price trend</small></div>${spark(hist, 120, 34)}</div>${cmp}<table class="fps">${rows.map(([k, x]) => `<tr><td>${esc(k)}</td><td>${esc(x)}</td></tr>`).join('')}</table><button class="btn primary wide" data-act="buy" data-id="${pid}">Buy</button>`);
+}
 function runBoot() {
-  const S = G.get(), v = G.view(), ex = G.benchExtra(), r = boot(v, ex); let n = 0; S.build.powered = false; play('power');
-  const total = r.steps.length;
+  const S = G.get(), v = G.view(), ex = G.benchExtra(), r = boot(v, ex); let n = 0; S.build.powered = false; audio.play('power');
+  const orig = r.steps.findIndex(s => !s.ok); if (orig >= 0) r.steps.length = orig + 1; const total = r.steps.length;
   openSheet('Power on', () => {
     const done = n >= total;
     return `<ul class="post">${r.steps.slice(0, n).map(s => `<li class="${s.ok ? 'ok' : 'no'}">${ico(s.ok ? 'check' : 'x')}${esc(s.label)}</li>`).join('')}</ul>` +
-      (done ? (r.ok ? `<div class="result good"><h3>Booted</h3><p>Everything checks out. Your PC is up and running. Run a benchmark to see what it can do.</p></div>` : `<div class="result bad"><h3>${esc(r.failure.title)}</h3><p>${esc(r.failure.hint)}</p></div>`) + '<button class="btn primary wide" data-act="close">OK</button>' : '<p class="muted">Running self-test…</p>');
+      (done ? (r.ok ? `<div class="result good"><h3>Booted</h3><p>Everything checks out. Run a benchmark to see what it can do.</p></div>` : `<div class="result bad"><h3>${esc(r.failure.title)}</h3><p>${esc(r.failure.hint)}</p></div>`) + '<button class="btn primary wide" data-act="close">OK</button>' : '<p class="muted">Running self-test…</p>');
   });
   const iv = setInterval(() => {
     if (!sheet) return clearInterval(iv);
-    const st = r.steps[n]; n++; play(st && st.ok ? 'post' : 'err');
-    if (n >= total || (st && !st.ok)) { n = total; clearInterval(iv); S.build.powered = r.ok; if (r.ok) play('cash'); else play('crash'); G.save(); }
+    const st = r.steps[n]; n++; G.sfx(st && st.ok ? 'post' : 'err');
+    if (n >= total) { n = total; clearInterval(iv); S.build.powered = r.ok; if (r.ok) { G.noteBoot(); G.sfx('success'); } else G.sfx('crash'); G.save(); }
     paintSheet(); render();
-  }, 340);
-  // stop at first failure
-  const orig = r.steps.findIndex(s => !s.ok); if (orig >= 0) r.steps.length = orig + 1;
+  }, 320);
 }
+const chart = (a, b) => { const w = 300, h = 90, mx = 105; const pts = arr => arr.map((x, i) => `${(i / 24) * w},${h - (x / mx) * h}`).join(' '); return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Temperature chart"><line x1="0" x2="${w}" y1="${h - (90 / mx) * h}" y2="${h - (90 / mx) * h}" class="limit"/><polyline points="${pts(a)}" class="c1"/><polyline points="${pts(b)}" class="c2"/></svg><div class="legend"><span class="c1">CPU ${a.length ? Math.round(a[a.length - 1]) : '–'}°</span><span class="c2">GPU ${b.length ? Math.round(b[b.length - 1]) : '–'}°</span></div>`; };
 function runBench() {
   const S = G.get(), v = G.view(), ex = G.benchExtra(); const pre = boot(v, ex);
-  if (!pre.ok) return toastBoot(pre);
-  let p = 0, res = null; const phases = ['Warming up', 'Stressing CPU', 'Rendering test scene', 'Running game suite', 'Collecting results'];
-  openSheet('Benchmark', () => res ? benchResult(res) : `<p>${phases[Math.min(phases.length - 1, Math.floor(p / 20))]}…</p>${bar(p)}`);
+  if (!pre.ok) { G.toast(pre.failure.title + ': ' + pre.failure.hint, 'bad'); G.sfx('err'); return; }
+  let p = 0, res = null; const tc = [], tg = [], target = thermals(v, ex);
+  const phases = ['Warming up', 'Stressing CPU', 'Rendering test scene', 'Running game suite', 'Collecting results'];
+  openSheet('Benchmark', () => res ? benchResult(res) : `<p>${phases[Math.min(phases.length - 1, Math.floor(p / 20))]}…</p>${bar(p)}${chart(tc, tg)}`);
   const iv = setInterval(() => {
     if (!sheet) return clearInterval(iv);
-    p += 4; play('post');
+    p += 4; G.sfx('post'); const k = 1 - Math.exp(-p / 30);
+    tc.push(Math.min(105, 28 + (target.cpu - 28) * k + Math.random() * 1.5)); tg.push(Math.min(105, 30 + (target.gpu - 30) * k + Math.random() * 1.5));
     if (p >= 100) {
-      clearInterval(iv); res = benchmark(v, ex); G.get().build.powered = res.outcome === 'stable';
-      if (res.outcome === 'stable') { S.stats.best = Math.max(S.stats.best, res.score); play('cash'); }
-      else if (res.outcome === 'burnout') { play('pop'); S.stats.burned++; const slot = res.culprit; const uid = S.build[slot]; if (uid) { G.remove(slot, uid); S.inv = S.inv.filter(i => i.uid !== uid); } }
-      else { play('crash'); S.stats.crashes++; }
+      clearInterval(iv); res = benchmark(v, ex); S.build.powered = res.outcome === 'stable'; lastBench = { res, v };
+      if (res.outcome === 'stable') { S.stats.best = Math.max(S.stats.best, res.score); G.questEvent('bench', res.score); G.sfx('cash'); }
+      else if (res.outcome === 'burnout') { G.sfx('pop'); S.stats.burned++; const slot = res.culprit; const uid = S.build[slot]; if (uid) { G.remove(slot, uid); S.inv = S.inv.filter(i => i.uid !== uid); } }
+      else { G.sfx('crash'); S.stats.crashes++; }
       G.check(); G.save();
     }
     paintSheet();
   }, 90);
 }
-const toastBoot = r => { G.toast(r.failure ? r.failure.title + ': ' + r.failure.hint : 'Cannot boot', 'bad'); play('err'); };
 function benchResult(r) {
   if (r.outcome !== 'stable') {
-    const m = { crash: ['Blue screen', `The overclock was unstable. Lower the ${r.culprit.toUpperCase()} offset.`], overheat: ['Thermal shutdown', 'Something hit 100 °C. Improve cooling, add paste, or lower the overclock.'], psu: ['Power supply tripped', `The load needs about ${r.draw} W. Fit a stronger PSU.`], burnout: ['Smoke! A part burned out', `Your ${r.culprit.toUpperCase()} was pushed far past its limit and died. It has been removed from your rack.`] }[r.outcome];
+    const m = { crash: ['Blue screen', `The overclock was unstable. Lower the ${r.culprit.toUpperCase()} offset.`], overheat: ['Thermal shutdown', 'Something hit 100 °C. Add fans, improve the cooler, re-apply paste, or lower the overclock.'], psu: ['Power supply tripped', `The load needs about ${r.draw} W. Fit a stronger PSU.`], burnout: ['Smoke! A part burned out', `Your ${r.culprit.toUpperCase()} was pushed far past its limit and died. It has been removed from your rack.`] }[r.outcome];
     return `<div class="result bad"><h3>${m[0]}</h3><p>${m[1]}</p></div><button class="btn primary wide" data-act="close">OK</button>`;
   }
   const rows = GAMES.map(g => `<tr><td>${g.name}</td>${[1080, 1440, 2160].map(x => `<td class="${r.fps[g.id][x] >= 60 ? 'good' : r.fps[g.id][x] < 30 ? 'bad' : ''}">${r.fps[g.id][x]}</td>`).join('')}</tr>`).join('');
-  return `<div class="score"><small>Rigmark score</small><b>${r.score.toLocaleString()}</b><span>${rating(r.score)}</span></div><div class="stats"><div><small>CPU temp</small><b>${r.temps.cpu}°</b></div><div><small>GPU temp</small><b>${r.temps.gpu}°</b></div><div><small>Draw</small><b>${r.draw} W</b></div><div><small>Boot</small><b>${r.loadSec}s</b></div></div>${r.throttled ? '<p class="bad">Thermal throttling cost you performance.</p>' : ''}<table class="fps"><thead><tr><th>Game</th><th>1080p</th><th>1440p</th><th>4K</th></tr></thead><tbody>${rows}</tbody></table><button class="btn primary wide" data-act="close">Done</button>`;
+  return `<div class="score"><small>Rigmark score</small><b>${r.score.toLocaleString()}</b><span>${rating(r.score)}</span></div><div class="stats"><div><small>CPU temp</small><b>${r.temps.cpu}°</b></div><div><small>GPU temp</small><b>${r.temps.gpu}°</b></div><div><small>Draw</small><b>${r.draw} W</b></div><div><small>Boot</small><b>${r.loadSec}s</b></div></div>${r.throttled ? '<p class="bad">Thermal throttling cost you performance.</p>' : ''}<table class="fps"><thead><tr><th>Game</th><th>1080p</th><th>1440p</th><th>4K</th></tr></thead><tbody>${rows}</tbody></table><div class="btns"><button class="btn" data-act="halls">Save to Hall</button><button class="btn primary" data-act="close">Done</button></div>`;
 }
 function tuneSheet() {
-  const S = G.get(), b = S.build, v = G.view();
+  const S = G.get(), b = S.build;
   openSheet('Overclock', () => {
-    const cpuOk = v.cpu && !v.cpu.locked && v.mobo && v.mobo.oc;
+    const v = G.view(); const cpuOk = v.cpu && !v.cpu.locked && v.mobo && v.mobo.oc;
     const why = !v.cpu ? 'Install a CPU first.' : v.cpu.locked ? 'This CPU is locked.' : !v.mobo.oc ? 'This motherboard cannot overclock.' : '';
     const t = thermals(v, G.benchExtra());
     return `<p class="muted small">Every chip is different. Push too far and it crashes. Push much too far and it burns out for good.</p>
     <label class="field">CPU offset: <b id="ocv-c">+${Math.round(b.oc.cpu * 100)}%</b><input type="range" min="0" max="15" step="1" value="${Math.round(b.oc.cpu * 100)}" data-oc="cpu" ${cpuOk ? '' : 'disabled'}></label>${cpuOk ? '' : `<p class="bad small">${why}</p>`}
     <label class="field">GPU offset: <b id="ocv-g">+${Math.round(b.oc.gpu * 100)}%</b><input type="range" min="0" max="15" step="1" value="${Math.round(b.oc.gpu * 100)}" data-oc="gpu" ${v.gpu ? '' : 'disabled'}></label>
-    <div class="stats"><div><small>Draw</small><b>${G.buildDraw()} W</b></div><div><small>CPU °C</small><b>${v.cpu ? t.cpu : '–'}</b></div><div><small>GPU °C</small><b>${v.gpu ? t.gpu : '–'}</b></div></div>
-    <button class="btn primary wide" data-act="bench-run">Stress test</button>`;
+    <div class="stats"><div><small>Draw</small><b>${G.buildDraw()} W</b></div><div><small>CPU °C</small><b>${v.cpu ? t.cpu : '–'}</b></div><div><small>GPU °C</small><b>${v.gpu ? t.gpu : '–'}</b></div></div><button class="btn primary wide" data-act="bench-run">Stress test</button>`;
   });
 }
-async function pasteFlow() {
-  const S = G.get(); if (!S.build.cpu) return G.toast('Install a CPU first', 'warn');
-  const q = await playPaste(); S.build.pasteQ = q; G.save(); G.toast(q > 0.95 ? 'Perfect paste job' : 'Paste applied', 'good');
+function finishSheet() {
+  openSheet('Tune & finish', () => { const b = G.get().build; return `<div class="slots">
+    <div class="slot on" data-act="tune" tabindex="0" role="button"><div><b>Overclock</b><small>CPU and GPU offsets, stress test</small></div><span>›</span></div>
+    <div class="slot on" data-act="paste" tabindex="0" role="button"><div><b>Re-apply thermal paste</b><small>Uses one tube from your rack · now ${Math.round(b.pasteQ * 100)}%</small></div><span>›</span></div>
+    <div class="slot on" data-act="cables" tabindex="0" role="button"><div><b>Cable management</b><small>Mini-game · airflow bonus · now ${Math.round(b.tidy * 100)}%</small></div><span>›</span></div>
+    <div class="slot on" data-act="rgbpick" tabindex="0" role="button"><div><b>Lighting colour</b><small>Needs RGB fans or a lighting kit</small></div><span>›</span></div>
+    <div class="slot on" data-act="sellpc" tabindex="0" role="button"><div><b>Sell this PC</b><small>Needs a stable benchmark</small></div><span>›</span></div>
+    <div class="slot on" data-act="mine" tabindex="0" role="button"><div><b>Move to mining room</b><small>Passive income, needs a graphics card</small></div><span>›</span></div>
+    <div class="slot on" data-act="teardown" tabindex="0" role="button"><div><b>Take everything apart</b><small>Parts return to your rack</small></div><span>›</span></div></div>`; });
 }
+function rgbSheet() {
+  const cols = ['#00e5ff', '#ff4fd8', '#ffb020', '#3ddc97', '#ff4d4d', '#a78bfa', '#ffffff', '#5b8cff'];
+  openSheet('Lighting colour', () => `<div class="swatches big">${cols.map(c => `<button class="swatch ${G.get().build.look.rgb === c ? 'on' : ''}" style="background:${c}" data-act="rgbset" data-v="${c}" aria-label="colour ${c}"></button>`).join('')}</div><label class="field">Custom<input type="color" id="rgbc" value="${G.get().build.look.rgb}"></label><p class="muted small">RGB fans and lighting kits glow in this colour when the PC is on.</p>`);
+}
+async function pasteFlow() {
+  const S = G.get(); closeSheet(); if (!S.build.cpu) return G.toast('Install a CPU first', 'warn');
+  if (!G.hasPaste()) return G.toast('You need thermal paste. Buy some in the Shop.', 'warn');
+  const q = await playPaste(); if (q < 0) return; const r = G.applyPaste(q); G.toast(r > 0.95 ? 'Perfect paste job' : 'Paste applied', 'good');
+}
+async function cablesFlow() { closeSheet(); const q = await playCables(); if (q < 0) return; G.setTidy(q); G.toast(q > 0.8 ? 'Beautifully tidy' : 'Cables tidied', 'good'); }
 function repairPick(actionId) {
   const a = G.REPAIR_ACTIONS.find(x => x.id === actionId), S = G.get(); const cands = G.repairCandidates(a.cat);
   openSheet(a.label, () => {
@@ -304,60 +393,83 @@ function repairPick(actionId) {
 }
 async function doFix(id, ref) {
   const a = G.REPAIR_ACTIONS.find(x => x.id === id), j = G.activeJob();
-  if (a.mini === 'dust') { const c = await playDust(j.fault === 'dust' ? 1 : 0.4); if (c < 0.6) return G.toast('Still dusty. Give it another go', 'warn'); }
-  if (a.mini === 'paste') { const q = await playPaste(); if (q < 0.6) return G.toast('Bad paste job. Try again', 'warn'); }
-  const r = G.doRepair(id, ref || {}); closeSheet();
+  closeSheet();
+  if (a.mini) {
+    const q = await ({ dust: () => playDust(j.fault === 'dust' ? 1 : 0.4), paste: playPaste, screws: playScrews, cables: playCables }[a.mini])();
+    if (q < 0) return; if (a.mini === 'dust' && q < 0.6) return G.toast('Still dusty. Give it another go', 'warn'); if (a.mini === 'paste' && q < 0.6) return G.toast('Bad paste job. Try again', 'warn');
+  }
+  const r = G.doRepair(id, ref || {});
   if (!r) return;
   if (!r.right) G.toast('That was not the fault. Keep investigating.', 'bad');
   else openSheet('Fixed!', () => `<div class="result good"><h3>${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</h3><p>Customer paid ${esc(G.fmt(r.pay))}.</p></div><button class="btn primary wide" data-act="close">Nice</button>`);
 }
-function textSheet(title, body, actionHtml = '') { openSheet(title, () => body + actionHtml); }
+const textSheet = (title, body, actionHtml = '') => openSheet(title, () => body + actionHtml);
+function howto() {
+  textSheet('How to play', `<ol class="steps"><li>Open <b>Orders</b> and accept a customer. Builds ask for performance, a Windows or Linux licence and sometimes Wi-Fi or style.</li><li>Buy parts in the <b>Shop</b>. Compatibility matters: socket, RAM type, case size, GPU length, cooler height and PSU power.</li><li>On the <b>Bench</b>, tap a slot to install. Fans, cable tidying and paste keep temperatures down.</li><li><b>Power on</b>, then <b>Benchmark</b>. Overclocking boosts speed but can crash or burn a part.</li><li><b>Repair desk</b>: use diagnostics for clues, then fix only the real fault for 3 stars.</li><li>Grow your shop: upgrades, staff, mining rigs, decor, quests and the used market.</li></ol><p class="muted small">Tip: the Android back button closes windows and steps back. On the home screen press it twice to exit.</p>`, '<button class="btn primary wide" data-act="close">Got it</button>');
+}
 
 // ---------- events ----------
+const settingFlip = { sound: 1, music: 1, haptics: 1, reduceMotion: 1, intro: 1, confirm: 1, hints: 1 };
 const acts = {
-  close: () => closeSheet(),
-  tab: e => { ui.tab = e.v; render(); },
-  benchtab: e => { ui.bench = e.v; render(); },
-  moretab: e => { ui.more = e.v; render(); },
+  close: () => closeSheet(), yes: () => { const f = pendingYes; closeSheet(); if (f) f(); },
+  tab: e => go({ tab: e.v }), benchtab: e => go({ bench: e.v }), moretab: e => go({ more: e.v }), shopmode: e => go({ shop: e.v }),
+  goquests: () => go({ tab: 'more', more: 'quests' }),
   cat: e => { ui.cat = e.v; render(); },
-  shopfor: e => { closeSheet(); ui.cat = e.v; ui.tab = 'shop'; render(); },
+  shopfor: e => { closeSheet(); go({ tab: 'shop', shop: 'new', cat: e.v }); },
   buy: e => { if (G.buy(e.id)) G.toast('Bought ' + BY_ID[e.id].name, 'good'); },
+  info: e => infoSheet(e.id),
+  buyused: e => { if (G.buyUsed(e.id)) G.toast('Bought used part', 'good'); },
+  testused: e => G.testUsed(e.id),
   sell: e => { G.sell(e.id); },
-  accept: e => { if (G.accept(+e.id)) { const j = G.activeJob(); ui.tab = 'bench'; ui.bench = j.kind === 'repair' ? 'repair' : 'build'; render(); } },
-  drop: () => G.drop(),
-  daily: () => { const n = G.claimDaily(); if (n) G.toast('Daily bonus: ' + G.fmt(n), 'good'); },
+  accept: e => { if (G.accept(+e.id)) { const j = G.activeJob(); go({ tab: 'bench', bench: j.kind === 'repair' ? 'repair' : 'build' }); } },
+  drop: () => ask('Drop this order?', 'The customer will leave and your reputation drops by 3.', () => G.drop(), 'Drop it'),
+  daily: () => { const n = G.claimDaily(); if (n) G.toast('Daily bonus: ' + G.fmt0(n), 'good'); },
+  quest: e => G.claimQuest(+e.id),
   slot: e => pickerSheet(e.slot),
-  install: e => { if (G.install(e.slot, e.id)) { closeSheet(); } },
+  install: e => { if (G.install(e.slot, e.id)) closeSheet(); },
   unslot: e => { G.remove(e.slot, e.id); paintSheet(); },
-  power: () => runBoot(), 'bench-run': () => runBench(), tune: () => tuneSheet(), paste: () => pasteFlow(),
-  teardown: () => { if (confirm('Take the whole build apart? Parts stay in your rack.')) G.teardown(); },
-  deliver: () => { if (G.deliverBuild()) { ui.bench = 'build'; } },
+  power: () => runBoot(), 'bench-run': () => runBench(), tune: () => tuneSheet(), finish: () => finishSheet(), paste: () => pasteFlow(), cables: () => cablesFlow(), rgbpick: () => rgbSheet(),
+  rgbset: e => { G.setRgb(e.v); paintSheet(); },
+  sellpc: () => { const v = G.view(), bm = benchmark(v, G.benchExtra()); if (!bm.ok || bm.outcome !== 'stable') return G.toast('Make the PC boot and pass a benchmark first', 'bad'); ask('Sell this PC?', `Estimated offer: ${G.fmt(G.pcValue(v, bm))}. All its parts go with it.`, () => G.sellBuild(), 'Sell'); },
+  mine: () => ask('Move to mining room?', 'The finished PC is consumed and starts earning passive income.', () => G.startMining(), 'Move it'),
+  stopmine: e => ask('Scrap this rig?', 'You will not get the parts back.', () => G.stopMining(+e.id), 'Scrap'),
+  halls: () => { if (lastBench) { const v = lastBench.v, n = `${(v.cpu.name.split(' ').slice(-1)[0])} + ${v.gpu ? v.gpu.name.replace(/^(NVIDIA GeForce |AMD Radeon |Intel )/, '') : 'iGPU'}`; G.addHall(n, lastBench.res.score, v); G.toast('Saved to the Hall of Fame', 'good'); closeSheet(); } },
+  teardown: () => { const f = () => G.teardown(); if (G.get().settings.confirm) ask('Take it apart?', 'Parts stay in your rack.', f, 'Take apart'); else f(); },
+  deliver: () => { if (G.deliverBuild()) ui.bench = 'build'; },
   tool: e => G.useTool(e.id),
   fix: e => { const a = G.REPAIR_ACTIONS.find(x => x.id === e.id); if (a.cat) repairPick(e.id); else doFix(e.id); },
   usepart: e => doFix(e.id, e.uid ? { uid: e.uid } : { pid: e.pid }),
-  upgrade: e => G.upgrade(e.id), hire: e => G.hire(+e.id),
+  upgrade: e => G.upgrade(e.id), hire: e => G.hire(+e.id), decor: e => G.buyDecor(e.id),
   cur: e => { G.get().settings.cur = e.v; G.save(); },
-  sound: () => { const s = G.get().settings; s.sound = !s.sound; setSound(s.sound); G.save(); },
-  feed: async () => { const u = document.getElementById('feed'); if (u) { G.get().settings.feed = u.value.trim(); } const r = await refreshFeed(); G.toast(r.ok ? `Prices updated from ${r.label} (${r.n} changed)` : 'Could not reach the price feed', r.ok ? 'good' : 'bad'); },
-  ddg: async () => { G.toast('Searching DuckDuckGo…'); const r = await ddgRefresh(ui.cat === 'case' ? 'gpu' : ui.cat, (i, n, name) => { }); G.toast(r.ok ? `Updated ${r.hit}/${r.total} prices` : r.reason, r.ok ? 'good' : 'warn'); },
+  accent: e => { G.get().settings.accent = e.v; applySettings(); G.save(); },
+  toggle: e => { const s = G.get().settings; s[e.v] = !s[e.v]; applySettings(); G.save(); },
+  howto: () => howto(),
+  feed: async () => { const u = document.getElementById('feed'); if (u) G.get().settings.feed = u.value.trim(); const r = await refreshFeed(); G.toast(r.ok ? `Prices updated from ${r.label} (${r.n} changed)` : 'Could not reach the price feed', r.ok ? 'good' : 'bad'); },
+  ddg: async () => { G.toast('Searching DuckDuckGo…'); const r = await ddgRefresh(ui.cat === 'os' ? 'gpu' : ui.cat, () => {}); G.toast(r.ok ? `Updated ${r.hit}/${r.total} prices` : r.reason, r.ok ? 'good' : 'warn'); },
   export: () => textSheet('Export save', `<p class="muted small">Copy this text and keep it safe.</p><textarea readonly rows="8" class="ta" id="exp">${esc(G.exportSave())}</textarea>`, '<button class="btn primary wide" data-act="copy">Copy</button>'),
   copy: async () => { const t = document.getElementById('exp'); try { await navigator.clipboard.writeText(t.value); G.toast('Copied', 'good'); } catch { t.select(); } },
   import: () => textSheet('Import save', '<p class="muted small">Paste a saved game. This replaces your current progress.</p><textarea rows="8" class="ta" id="imp"></textarea>', '<button class="btn primary wide" data-act="doimport">Import</button>'),
-  doimport: () => { try { G.importSave(document.getElementById('imp').value); closeSheet(); G.toast('Save imported', 'good'); } catch (err) { G.toast(err.message || 'Invalid save', 'bad'); } },
-  reset: () => { if (confirm('Erase all progress?')) { G.reset(); G.toast('Fresh start'); } },
+  doimport: () => { try { G.importSave(document.getElementById('imp').value); closeSheet(); applySettings(); G.toast('Save imported', 'good'); } catch (err) { G.toast(err.message || 'Invalid save', 'bad'); } },
+  reset: () => ask('Erase all progress?', 'Your money, parts, orders and upgrades will be deleted. Settings are kept.', () => { G.reset(); G.toast('Fresh start'); }, 'Erase'),
 };
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act],[data-slot]'); if (!t) return;
-  if (t.dataset.act) { const f = acts[t.dataset.act]; if (f) { play('tap'); f({ ...t.dataset }); } return; }
-  if (t.dataset.slot && t.closest('.rig')) { pickerSheet(t.dataset.slot); }
+  if (t.dataset.act) { const f = acts[t.dataset.act]; if (f) { G.sfx('tap'); f({ ...t.dataset }); } return; }
+  if (t.dataset.slot && t.closest('.rig')) pickerSheet(t.dataset.slot);
 });
-document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.slot')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape' && sheet) closeSheet(); });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.slot')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') back(); });
 document.addEventListener('input', e => {
-  if (e.target.id === 'q') { ui.q = e.target.value; document.getElementById('plist').innerHTML = shopList(); }
-  if (e.target.dataset && e.target.dataset.oc) { const k = e.target.dataset.oc; G.get().build.oc[k] = e.target.value / 100; document.getElementById(k === 'cpu' ? 'ocv-c' : 'ocv-g').textContent = '+' + e.target.value + '%'; }
+  const t = e.target;
+  if (t.id === 'q') { ui.q = t.value; document.getElementById('plist').innerHTML = shopList(); }
+  if (t.dataset && t.dataset.oc) { const k = t.dataset.oc; G.get().build.oc[k] = t.value / 100; document.getElementById(k === 'cpu' ? 'ocv-c' : 'ocv-g').textContent = '+' + t.value + '%'; }
+  if (t.dataset && t.dataset.set) { const k = t.dataset.set, s = G.get().settings; s[k] = k === 'scale' ? +t.value : t.value / 100; const lab = document.getElementById('v-' + k); if (lab) lab.textContent = t.value + '%'; if (k !== 'scale') applySettings(); }
+  if (t.id === 'rgbc') { G.setRgb(t.value); }
 });
 document.addEventListener('change', e => {
-  if (e.target.id === 'sort') { ui.sort = e.target.value; render(); }
-  if (e.target.id === 'fit') { ui.fit = e.target.checked; render(); }
-  if (e.target.dataset && e.target.dataset.oc) { G.save(false); paintSheet(); render(); }
+  const t = e.target;
+  if (t.id === 'sort') { ui.sort = t.value; render(); }
+  if (t.id === 'fit') { ui.fit = t.checked; render(); }
+  if (t.id === 'track') { G.get().settings.track = t.value; applySettings(); G.save(); }
+  if (t.dataset && t.dataset.oc) { G.save(false); paintSheet(); render(); }
+  if (t.dataset && t.dataset.set) { applySettings(); G.save(); }
 });

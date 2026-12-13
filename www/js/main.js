@@ -1,17 +1,52 @@
 import * as G from './state.js';
-import { render, toast } from './ui.js';
-import { setSound } from './audio.js';
+import { render, toast, applySettings, onBackPressed } from './ui.js';
+import * as audio from './audio.js';
 import { refreshFeed } from './prices.js';
+import { runIntro } from './intro.js';
 
 G.load();
-setSound(G.get().settings.sound);
+applySettings();
 G.on(render);
 G.ensureJobs();
-const off = G.offlineEarnings();
+const S = () => G.get().settings;
+
+// ---- audio unlock on the first touch (browsers block sound before a gesture) ----
+const unlockOnce = () => { audio.unlock(); ['pointerdown', 'keydown'].forEach(t => document.removeEventListener(t, unlockOnce, true)); };
+['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, unlockOnce, true));
+
+// ---- back button ----
+// Native app: Capacitor's App plugin. Browser: a history sentinel so the browser back arrow also steps back inside the game.
+const cap = window.Capacitor;
+const appPlugin = cap && cap.Plugins && cap.Plugins.App;
+if (appPlugin && appPlugin.addListener) {
+  appPlugin.addListener('backButton', () => onBackPressed(() => appPlugin.exitApp()));
+} else {
+  history.replaceState({ rs: 0 }, '');
+  history.pushState({ rs: 1 }, '');
+  window.addEventListener('popstate', () => {
+    // Re-arm the sentinel, then let the game decide what back means.
+    history.pushState({ rs: 1 }, '');
+    onBackPressed(() => { history.go(-2); });
+  });
+}
+
+// ---- pause sound when the app is hidden ----
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) audio.suspend();
+  else { audio.resume(); const o = G.offlineEarnings(); if (o) toast(`Your techs earned ${G.fmt(o.gain)} while you were away`, 'good'); G.ensureJobs(); render(); }
+});
+
+// ---- start ----
+const feed = refreshFeed();
+const begin = async () => {
+  if (S().intro) await runIntro({ ready: feed, reduce: S().reduceMotion });
+  render();
+  const off = G.offlineEarnings();
+  if (off) setTimeout(() => toast(`Your techs earned ${G.fmt(off.gain)} while you were away`, 'good'), 500);
+  feed.then(r => { if (r.ok && r.n) toast(`Market prices updated (${r.n})`, 'info'); });
+};
 render();
-if (off) setTimeout(() => toast(`Your techs earned ${G.fmt(off.gain)} while you were away`, 'good'), 500);
-refreshFeed().then(r => { if (r.ok && r.n) toast(`Market prices updated (${r.n})`, 'info'); });
+begin();
 setInterval(() => { G.tick(1); G.get().lastSeen = Date.now(); if (G.incomePerMin() > 0) render(); }, 1000);
-setInterval(() => { G.ensureJobs(); G.save(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { const o = G.offlineEarnings(); if (o) toast(`Your techs earned ${G.fmt(o.gain)} while you were away`, 'good'); G.ensureJobs(); render(); } });
+setInterval(() => { G.ensureJobs(); G.save(false); }, 30000);
 window.__rigsmith = G; // handy for debugging and tests

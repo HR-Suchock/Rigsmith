@@ -8,7 +8,11 @@ page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); pag
 const shot = n => page.screenshot({ path: `test/shots/${n}.png` });
 const money = () => page.evaluate(() => __rigsmith.get().money);
 const click = sel => page.locator(sel).first().click();
-await page.goto(URL_); await page.waitForSelector('.hud');
+await page.goto(URL_); await page.waitForSelector('#intro');
+await page.waitForTimeout(1800); await shot('00-intro');
+await page.waitForSelector('.in-start:not([disabled])', { timeout: 8000 }); await page.locator('.in-start').dispatchEvent('click');
+await page.waitForSelector('#intro', { state: 'detached' }); await page.waitForSelector('.hud');
+assert.ok(await page.evaluate(() => navigator.userActivation.hasBeenActive), 'gesture');
 await shot('01-home');
 // Shop: buy through UI
 await click('.tabs [data-v=shop]'); await page.waitForSelector('.part');
@@ -19,9 +23,9 @@ await page.evaluate(() => { const G = __rigsmith, S = G.get(); S.money = 20000; 
 await click('.tabs [data-v=orders]'); await page.waitForSelector('[data-act=accept]'); await shot('03-orders');
 await page.locator('[data-act=accept][data-id="9001"]').click(); await page.waitForSelector('svg.rig');
 // buy and install via UI picker for a couple, rest via API
-await page.evaluate(() => { const G = __rigsmith; for (const id of ['case:budget', 'mobo:b450m', 'cpu:r5-3600', 'cooler:tower', 'ram:d4-16-3200', 'gpu:gtx1650', 'psu:450b', 'drive:sata500']) G.buy(id); });
+await page.evaluate(() => { const G = __rigsmith; for (const id of ['case:budget', 'mobo:b450m', 'cpu:r5-3600', 'cooler:tower', 'ram:d4-16-3200', 'gpu:gtx1650', 'psu:450b', 'drive:sata500', 'os:win-home']) G.buy(id); });
 await click('.slot[data-slot=case]'); await page.waitForSelector('[data-act=install]'); await click('[data-act=install]'); await page.waitForSelector('.sheet-card', { state: 'detached' }).catch(() => {});
-await page.evaluate(() => { const G = __rigsmith, S = G.get(); for (const [slot, pid] of [['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600'], ['cooler', 'cooler:tower'], ['ram', 'ram:d4-16-3200'], ['gpu', 'gpu:gtx1650'], ['psu', 'psu:450b'], ['drive', 'drive:sata500']]) { const it = S.inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid)) throw new Error('install failed ' + pid); } });
+await page.evaluate(() => { const G = __rigsmith, S = G.get(); for (const [slot, pid] of [['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600'], ['cooler', 'cooler:tower'], ['ram', 'ram:d4-16-3200'], ['gpu', 'gpu:gtx1650'], ['psu', 'psu:450b'], ['drive', 'drive:sata500'], ['os', 'os:win-home']]) { const it = S.inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid)) throw new Error('install failed ' + pid); } });
 await page.waitForTimeout(300); await shot('04-bench-built');
 // bad install is rejected
 const rejected = await page.evaluate(() => { const G = __rigsmith; const it = G.giveItem('cpu:r5-7600'); return G.install('cpu', it.uid); });
@@ -46,6 +50,32 @@ for (const [t, s] of [['more', 'inv'], ['more', 'up'], ['more', 'market'], ['mor
 // settings: currency + feed
 await click('[data-act=cur][data-v=BDT]'); await page.waitForFunction(() => document.querySelector('.money').innerText.includes('৳'));
 await click('[data-act=feed]'); await page.waitForTimeout(500);
+// back button: sheet closes first, then tab history, then home, then double-press exit
+const back = () => page.evaluate(() => window.history.back());
+await click('.tabs [data-v=shop]'); await click('.tabs [data-v=orders]');
+await page.evaluate(() => document.querySelector('[data-act=info]') || 0);
+await click('.tabs [data-v=shop]'); await page.locator('[data-act=info]').first().click(); await page.waitForSelector('.sheet-card');
+await back(); await page.waitForSelector('.sheet-card', { state: 'detached' });
+assert.equal(await page.evaluate(() => document.querySelector('.tabs .on span').textContent), 'Shop', 'back closed the sheet only');
+await back(); await page.waitForFunction(() => document.querySelector('.tabs .on span').textContent === 'Orders');
+await back(); await page.waitForFunction(() => document.querySelector('.tabs .on span').textContent === 'Shop');
+for (let i = 0; i < 45; i++) { await page.waitForTimeout(120); if (await page.evaluate(() => document.querySelector('.tabs .on span').textContent) === 'Home') break; await back(); }
+await page.waitForFunction(() => document.querySelector('.tabs .on span').textContent === 'Home');
+await back(); await page.waitForSelector('.toast:has-text("again to exit")', { timeout: 3000 });
+assert.ok(page.url().startsWith('http://127.0.0.1'), 'still in the app');
+// settings: accent, volume, toggles
+await click('.tabs [data-v=more]'); await click('[data-act=moretab][data-v=settings]');
+await click('[data-act=accent][data-v=cyan]'); assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#35d0ff');
+await click('[data-act=toggle][data-v=music]'); assert.equal(await page.evaluate(() => __rigsmith.get().settings.music), false);
+await page.evaluate(() => { const r = document.querySelector('[data-set=musicVol]'); r.value = 20; r.dispatchEvent(new Event('input', { bubbles: true })); });
+assert.equal(await page.evaluate(() => __rigsmith.get().settings.musicVol), 0.2);
+await shot('10-settings');
+// new features render: quests, hall, used market, tune sheet
+for (const t of ['quests', 'hall', 'up']) { await click(`[data-act=moretab][data-v=${t}]`); await page.waitForTimeout(100); }
+await click('.tabs [data-v=shop]'); await click('[data-act=shopmode][data-v=used]'); await page.waitForSelector('[data-act=buyused]'); await shot('11-used');
+await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=build]'); await click('[data-act=finish]'); await page.waitForSelector('[data-act=tune]'); await shot('12-finish'); await click('.sheet-card [data-act=close]');
+// minigame cancels with back
+await page.evaluate(() => { const G = __rigsmith; G.giveItem('paste:mx4'); });
 // persistence
 await page.reload(); await page.waitForSelector('.hud'); assert.equal(await page.evaluate(() => __rigsmith.get().stats.built), 1, 'save persists');
 // minigames

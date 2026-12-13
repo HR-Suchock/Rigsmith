@@ -1,8 +1,8 @@
 // Original SVG cutaway of a PC. Takes a view of part objects and draws it with fans, RGB and fault cues.
 const FORM = { ATX: [236, 262], mATX: [206, 232], ITX: [172, 172] };
-const fan = (cx, cy, r, spin, dead) => {
+const fan = (cx, cy, r, spin, dead, col = '#7d8b9a') => {
   let b = ''; for (let k = 0; k < 7; k++) b += `<ellipse cx="${r * 0.46}" cy="0" rx="${r * 0.42}" ry="${r * 0.16}" transform="rotate(${k * 360 / 7})"/>`;
-  return `<g transform="translate(${cx} ${cy})"><circle r="${r}" fill="#0b0f14" stroke="#3a4350" stroke-width="1.5"/><g class="fan ${spin && !dead ? 'spin' : ''}" fill="#7d8b9a" opacity=".9">${b}</g><circle r="${r * 0.2}" fill="#1b222b"/></g>`;
+  return `<g transform="translate(${cx} ${cy})"><circle r="${r}" fill="#0b0f14" stroke="#3a4350" stroke-width="1.5"/><g class="fan ${spin && !dead ? 'spin' : ''}" fill="${col}" opacity=".9">${b}</g><circle r="${r * 0.2}" fill="#1b222b"/></g>`;
 };
 const ph = (x, y, w, h, label, slot, idx = '') => `<g data-slot="${slot}" data-idx="${idx}" class="ph"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="none" stroke="#5b6877" stroke-dasharray="4 3"/><text x="${x + w / 2}" y="${y + h / 2 + 3}" text-anchor="middle" font-size="9" fill="#7c8997">${label}</text></g>`;
 
@@ -32,7 +32,7 @@ export function renderRig(v, o = {}) {
     for (let i = 0; i < v.mobo.slots; i++) {
       const x = rx + i * 14, y = my + mh * 0.06, h = mh * 0.4; let filled = false;
       for (let k = 0, n = 0; k < v.ram.length; k++) { if (i >= n && i < n + v.ram[k].sticks) filled = true; n += v.ram[k].sticks; }
-      s += filled ? `<g data-slot="ram" data-idx="${i}"><rect x="${x}" y="${y}" width="10" height="${h}" rx="2" fill="#2b3340" stroke="#4a5666"/><rect class="rgb" x="${x + 1}" y="${y}" width="8" height="5" rx="1" fill="${pw ? '#00e5ff' : '#4a5666'}"/></g>`
+      s += filled ? `<g data-slot="ram" data-idx="${i}"><rect x="${x}" y="${y}" width="10" height="${h}" rx="2" fill="#2b3340" stroke="#4a5666"/><rect class="rgb" x="${x + 1}" y="${y}" width="8" height="5" rx="1" fill="${pw ? (o.rgbColor || '#00e5ff') : '#4a5666'}"/></g>`
         : `<g data-slot="ram" data-idx="${i}" class="ph"><rect x="${x}" y="${y}" width="10" height="${h}" rx="2" fill="none" stroke="#5b6877" stroke-dasharray="3 3"/></g>`;
     }
   }
@@ -74,7 +74,14 @@ export function renderRig(v, o = {}) {
   if (v.mobo && sata.length < v.mobo.sata && (mx + mw + 12 + 60 < 350)) s += ph(mx + mw + 12, 54 + sata.length * 44, 60, 36, 'SATA', 'drive', 'new');
   if (v.mobo && v.drives.filter(d => d.kind === 'NVME').length < v.mobo.m2) s += ph(mx + mw * 0.12, my + mh * 0.52 + v.drives.filter(d => d.kind === 'NVME').length * 15, mw * 0.32, 11, 'M.2', 'drive', 'newm');
   // rear case fans
-  if (c) { s += fan(322, 330, 16, pw, o.deadFan) + fan(322, 385, 16, pw, o.deadFan); }
+  const rgbc = o.rgbColor || '#00e5ff';
+  if (c) {
+    const n = Math.max(2, (v.fans || []).length); const ys = [215, 258, 301, 344, 387, 172];
+    for (let i = 0; i < Math.min(6, Math.max(2, n)); i++) { const f = (v.fans || [])[i]; s += f ? fan(322, ys[i], 16, pw, o.deadFan, f.rgb && pw ? rgbc : '#7d8b9a') : (i < 2 ? fan(322, ys[i + 3], 16, pw, o.deadFan) : ''); }
+  }
+  if (v.net && v.mobo) s += `<g data-slot="net"><rect x="${mx + mw * 0.55}" y="${my + mh * 0.5}" width="${mw * 0.38}" height="14" rx="3" fill="#1e2b3a" stroke="#4d7fb3"/><text x="${mx + mw * 0.55 + 6}" y="${my + mh * 0.5 + 10}" font-size="7" fill="#9cc6ef">${v.net.gen}</text></g>`;
+  if (v.rgb && c) s += `<g pointer-events="none" class="${pw ? 'rgbline' : ''}"><rect x="12" y="12" width="336" height="406" rx="16" fill="none" stroke="${pw ? rgbc : '#4a5666'}" stroke-width="3" opacity="${pw ? 0.9 : 0.4}" ${pw ? 'filter="url(#glow)"' : ''}/></g>`;
+  if (v.os && v.mobo) s += `<text x="${mx + mw - 6}" y="${my + mh - 8}" text-anchor="end" font-size="8" fill="#6fae93">${v.os.win ? 'Windows' : 'Linux'}</text>`;
   // dust overlay
   if (dust > 0.05) {
     let d = ''; for (let i = 0; i < Math.round(dust * 60); i++) { const a = (i * 97) % 300, b = (i * 53) % 380; d += `<circle cx="${30 + a}" cy="${30 + b}" r="${2 + (i % 5)}" fill="#8b8579" opacity="${0.12 + dust * 0.25}"/>`; }

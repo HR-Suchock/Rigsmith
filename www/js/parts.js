@@ -8,6 +8,11 @@ export const CATS = [
   { id: 'gpu', label: 'Graphics', icon: '▰' },
   { id: 'psu', label: 'Power', icon: '⚡' },
   { id: 'drive', label: 'Storage', icon: '▤' },
+  { id: 'fan', label: 'Case fans', icon: '✺' },
+  { id: 'net', label: 'Wi-Fi', icon: '◉' },
+  { id: 'rgb', label: 'Lighting', icon: '✦' },
+  { id: 'paste', label: 'Thermal paste', icon: '●' },
+  { id: 'os', label: 'Software', icon: '▢' },
 ];
 const ALLSOCK = ['AM4', 'AM5', 'LGA1700', 'LGA1851'];
 const list = [];
@@ -105,13 +110,85 @@ K('aio240', 'Arctic Liquid Freezer III 240', 85, 'aio', 270, 240, ALLSOCK, 28);
 K('aio360', 'Arctic Liquid Freezer III 360', 130, 'aio', 380, 360, ALLSOCK, 30);
 
 // ---- Cases (size: airflow factor lower = cooler)
-const CS = (id, name, price, forms, maxGpu, maxCooler, rads, psu, airflow, color) =>
-  P('case', id, name, price, { forms, maxGpu, maxCooler, rads, psuForm: psu, airflow, color });
-CS('itx', 'Cooler Master NR200 (Mini-ITX)', 110, ['ITX'], 330, 76, [240], 'SFX', 1.12, '#3a4350');
-CS('compact', 'Fractal Pop Mini Air (mATX)', 70, ['ITX', 'mATX'], 300, 160, [240], 'ATX', 1.04, '#2d3a45');
+const CS = (id, name, price, forms, maxGpu, maxCooler, rads, psu, airflow, color, x = {}) =>
+  P('case', id, name, price, { forms, maxGpu, maxCooler, rads, psuForm: psu, airflow, color, fans: 4, glass: false, ...x });
+CS('itx', 'Cooler Master NR200 (Mini-ITX)', 110, ['ITX'], 330, 76, [240], 'SFX', 1.12, '#3a4350', { fans: 2 });
+CS('compact', 'Fractal Pop Mini Air (mATX)', 70, ['ITX', 'mATX'], 300, 160, [240], 'ATX', 1.04, '#2d3a45', { fans: 3 });
 CS('budget', 'Deepcool CC560 Mid Tower', 55, ['ITX', 'mATX', 'ATX'], 330, 165, [240], 'ATX', 1.0, '#2a2f38');
-CS('airflow', 'Lian Li Lancool 216 Mid Tower', 110, ['ITX', 'mATX', 'ATX'], 392, 180, [240, 360], 'ATX', 0.88, '#33404d');
-CS('tower', 'Corsair 7000D Airflow Full Tower', 240, ['ITX', 'mATX', 'ATX'], 450, 190, [240, 360], 'ATX', 0.8, '#3b3a4a');
+CS('airflow', 'Lian Li Lancool 216 Mid Tower', 110, ['ITX', 'mATX', 'ATX'], 392, 180, [240, 280, 360], 'ATX', 0.88, '#33404d', { fans: 6 });
+CS('tower', 'Corsair 7000D Airflow Full Tower', 240, ['ITX', 'mATX', 'ATX'], 450, 190, [240, 280, 360], 'ATX', 0.8, '#3b3a4a', { fans: 8 });
+
+
+// ================= v1.1 expansion =================
+C('r5-5500', 'AMD Ryzen 5 5500', 85, 'AM4', 6, 12, 65, 47, 38, { igpu: false });
+C('r7-7700', 'AMD Ryzen 7 7700', 280, 'AM5', 8, 16, 88, 76, 56);
+C('r9-9950x3d', 'AMD Ryzen 9 9950X3D', 700, 'AM5', 16, 32, 170, 104, 106);
+C('i5-14400f', 'Intel Core i5-14400F', 170, 'LGA1700', 10, 16, 148, 58, 52, { igpu: false, locked: true });
+C('i5-14600k', 'Intel Core i5-14600K', 320, 'LGA1700', 14, 20, 181, 74, 80);
+C('u9-285k', 'Intel Core Ultra 9 285K', 590, 'LGA1851', 24, 24, 250, 88, 110);
+M('a520m', 'ASRock A520M-HVS', 55, 'AM4', 'DDR4', 'mATX', 1, 4, 2, false);
+M('b550m', 'MSI MAG B550M Mortar WiFi', 120, 'AM4', 'DDR4', 'mATX', 2, 4, 4, true);
+M('b850m', 'Gigabyte B850M Aorus Elite WiFi', 170, 'AM5', 'DDR5', 'mATX', 2, 4, 4, true);
+M('x670e', 'MSI MPG X670E Carbon WiFi', 300, 'AM5', 'DDR5', 'ATX', 4, 6, 4, true);
+M('b760m', 'MSI MAG B760M Mortar', 130, 'LGA1700', 'DDR5', 'mATX', 2, 4, 4, false);
+M('z890i', 'ASUS ROG Strix Z890-I Gaming WiFi', 330, 'LGA1851', 'DDR5', 'ITX', 2, 4, 2, true);
+R('d4-8-2666', 'Crucial 8GB (1x8) DDR4-2666', 20, 'DDR4', 8, 1, 2666);
+R('d4-64-3200', 'Corsair Vengeance 64GB (2x32) DDR4-3200', 110, 'DDR4', 64, 2, 3200);
+R('d5-16-6000', 'G.Skill Flare X5 16GB (2x8) DDR5-6000', 50, 'DDR5', 16, 2, 6000);
+R('d5-96-6400', 'G.Skill Trident Z5 96GB (2x48) DDR5-6400', 300, 'DDR5', 96, 2, 6400);
+G('arc-a380', 'Intel Arc A380 6GB', 110, 222, 75, 10, 6);
+G('rx6700xt', 'AMD Radeon RX 6700 XT 12GB', 280, 267, 230, 38, 12);
+G('rtx5060', 'NVIDIA GeForce RTX 5060 8GB', 300, 242, 145, 40, 8);
+G('rx9060xt', 'AMD Radeon RX 9060 XT 16GB', 330, 270, 160, 46, 16);
+G('rtx5070', 'NVIDIA GeForce RTX 5070 12GB', 550, 300, 250, 58, 12);
+G('rx9070xt', 'AMD Radeon RX 9070 XT 16GB', 600, 320, 304, 66, 16);
+G('rtx5070ti', 'NVIDIA GeForce RTX 5070 Ti 16GB', 750, 304, 300, 75, 16);
+G('rtx5080', 'NVIDIA GeForce RTX 5080 16GB', 1000, 304, 360, 94, 16);
+U('350b', 'Thermaltake Smart 350W 80+', 30, 350, 'White');
+U('sfx850', 'Corsair SF850 850W SFX 80+ Platinum', 190, 850, 'Platinum', 'SFX');
+U('1600p', 'Corsair AX1600i 1600W 80+ Titanium', 450, 1600, 'Titanium');
+D('nvme250', 'Kingston NV3 250GB NVMe', 25, 'NVME', 250, 2500);
+D('hdd4', 'Seagate IronWolf 4TB HDD', 90, 'HDD', 4000, 190);
+D('nvme1g5', 'Crucial T705 1TB NVMe Gen5', 140, 'NVME', 1000, 11000);
+D('nvme4', 'Samsung 990 Pro 4TB NVMe', 300, 'NVME', 4000, 7200);
+K('wraith', 'AMD Wraith Stealth (AM4/AM5)', 15, 'air', 85, 54, ['AM4', 'AM5'], 30);
+K('intelstock', 'Intel Laminar RM1 (LGA1700/1851)', 15, 'air', 95, 60, ['LGA1700', 'LGA1851'], 30);
+K('peerless', 'Thermalright Peerless Assassin 120 SE', 35, 'air', 200, 155, ALLSOCK, 25);
+K('aio280', 'Corsair iCUE H115i Elite 280', 150, 'aio', 330, 280, ALLSOCK, 28);
+CS('micro', 'Cooler Master Q300L V2 (mATX)', 50, ['ITX', 'mATX'], 360, 158, [240], 'ATX', 0.98, '#2b2f3a', { fans: 3 });
+CS('flow', 'NZXT H5 Flow Mid Tower', 95, ['ITX', 'mATX', 'ATX'], 365, 165, [240, 280], 'ATX', 0.9, '#3a424c', { fans: 5 });
+CS('glass', 'Lian Li O11 Dynamic Evo', 170, ['ITX', 'mATX', 'ATX'], 426, 167, [240, 280, 360], 'ATX', 0.9, '#2a3a44', { fans: 8, glass: true });
+
+// ---- Case fans (bonus = airflow factor removed per fan)
+const F = (id, name, price, bonus, rgb, db) => P('fan', id, name, price, { bonus, rgb, db });
+F('p12', 'Arctic P12 120 mm', 9, 0.035, false, 22);
+F('nfa12', 'Noctua NF-A12x25 PWM', 32, 0.05, false, 18);
+F('p12argb', 'Arctic P12 ARGB 120 mm', 14, 0.035, true, 22);
+F('unisl', 'Lian Li UNI FAN SL-INF 120 RGB', 30, 0.045, true, 24);
+// ---- Wi-Fi cards
+const N = (id, name, price, gen) => P('net', id, name, price, { gen });
+N('ax200', 'TP-Link Archer TX20E Wi-Fi 6', 30, 'Wi-Fi 6');
+N('axe', 'ASUS PCE-AXE59BT Wi-Fi 6E', 55, 'Wi-Fi 6E');
+N('be200', 'Gigabyte GC-WIFI7 Wi-Fi 7', 75, 'Wi-Fi 7');
+// ---- RGB lighting kits (level adds style score)
+const L = (id, name, price, level) => P('rgb', id, name, price, { level });
+L('strip', 'Corsair iCUE LS100 LED Strip', 25, 1);
+L('hue', 'NZXT HUE 2 RGB Lighting Kit', 60, 2);
+L('aurora', 'Phanteks Neon Digital-RGB Kit', 95, 3);
+// ---- Thermal paste (consumable; grade caps paste quality)
+const T = (id, name, price, grade) => P('paste', id, name, price, { grade });
+T('mx4', 'Arctic MX-4 4g', 8, 0.9);
+T('nth2', 'Noctua NT-H2 3.5g', 10, 0.96);
+T('kryo', 'Thermal Grizzly Kryonaut 1g', 14, 1);
+// ---- Operating systems (licences; price 0 = free)
+const O = (id, name, price, win) => P('os', id, name, price, { win, free: price === 0 });
+O('mint', 'Linux Mint 22 (free)', 0, false);
+O('win-home', 'Windows 11 Home', 120, true);
+O('win-pro', 'Windows 11 Pro', 160, true);
+
+// post-hoc board features
+for (const id of ['mobo:b550m', 'mobo:b850m', 'mobo:x670e', 'mobo:z890i', 'mobo:x870e', 'mobo:z790', 'mobo:z790i', 'mobo:b650i', 'mobo:z890']) list.find(p => p.id === id).wifi = true;
+for (const p of list) if (p.cat === 'mobo' && !p.wifi) p.wifi = false;
 
 export const PARTS = list;
 export const BY_ID = Object.fromEntries(list.map(p => [p.id, p]));
@@ -120,12 +197,13 @@ export const byCat = c => list.filter(p => p.cat === c);
 // Reference builds per tier: used to generate fair customer budgets and requirements.
 export const TIERS = [
   null,
-  { name: 'Office / school', cpu: 'cpu:r5-3600', mobo: 'mobo:b450m', ram: ['ram:d4-16-3200'], gpu: 'gpu:gtx1650', psu: 'psu:450b', drives: ['drive:sata500'], cooler: 'cooler:tower', case: 'case:budget' },
-  { name: '1080p starter', cpu: 'cpu:r5-5600', mobo: 'mobo:b550', ram: ['ram:d4-16-3200'], gpu: 'gpu:rx6600', psu: 'psu:550b', drives: ['drive:nvme500'], cooler: 'cooler:tower', case: 'case:budget' },
-  { name: '1080p high', cpu: 'cpu:i5-12400f', mobo: 'mobo:b660', ram: ['ram:d4-32-3600'], gpu: 'gpu:rtx4060', psu: 'psu:650g', drives: ['drive:nvme1'], cooler: 'cooler:tower', case: 'case:airflow' },
-  { name: '1440p gamer', cpu: 'cpu:r5-7600', mobo: 'mobo:b650', ram: ['ram:d5-32-6000'], gpu: 'gpu:rx7800xt', psu: 'psu:750g', drives: ['drive:nvme1'], cooler: 'cooler:dual', case: 'case:airflow' },
-  { name: 'Streamer', cpu: 'cpu:r7-7800x3d', mobo: 'mobo:b650', ram: ['ram:d5-32-6000'], gpu: 'gpu:rtx4070s', psu: 'psu:850g', drives: ['drive:nvme2'], cooler: 'cooler:aio240', case: 'case:airflow' },
-  { name: 'Creator workstation', cpu: 'cpu:i7-14700k', mobo: 'mobo:z790', ram: ['ram:d5-64-6000'], gpu: 'gpu:rtx4080s', psu: 'psu:1000p', drives: ['drive:nvme2'], cooler: 'cooler:aio360', case: 'case:tower' },
-  { name: 'Dream machine', cpu: 'cpu:r7-9800x3d', mobo: 'mobo:x870e', ram: ['ram:d5-64-6000'], gpu: 'gpu:rtx5090', psu: 'psu:1200p', drives: ['drive:nvme2g5'], cooler: 'cooler:aio360', case: 'case:tower' },
+  { name: 'Office / school', cpu: 'cpu:r5-3600', mobo: 'mobo:b450m', ram: ['ram:d4-16-3200'], gpu: 'gpu:gtx1650', psu: 'psu:450b', drives: ['drive:sata500'], cooler: 'cooler:tower', case: 'case:budget', os: 'os:mint', fans: [] },
+  { name: '1080p starter', cpu: 'cpu:r5-5600', mobo: 'mobo:b550', ram: ['ram:d4-16-3200'], gpu: 'gpu:rx6600', psu: 'psu:550b', drives: ['drive:nvme500'], cooler: 'cooler:tower', case: 'case:budget', os: 'os:win-home', fans: [] },
+  { name: '1080p high', cpu: 'cpu:i5-12400f', mobo: 'mobo:b660', ram: ['ram:d4-32-3600'], gpu: 'gpu:rtx4060', psu: 'psu:650g', drives: ['drive:nvme1'], cooler: 'cooler:tower', case: 'case:airflow', os: 'os:win-home', fans: ['fan:p12', 'fan:p12'] },
+  { name: '1440p gamer', cpu: 'cpu:r5-7600', mobo: 'mobo:b650', ram: ['ram:d5-32-6000'], gpu: 'gpu:rx7800xt', psu: 'psu:750g', drives: ['drive:nvme1'], cooler: 'cooler:dual', case: 'case:airflow', os: 'os:win-home', fans: ['fan:p12', 'fan:p12'] },
+  { name: 'Streamer', cpu: 'cpu:r7-7800x3d', mobo: 'mobo:b650', ram: ['ram:d5-32-6000'], gpu: 'gpu:rtx4070s', psu: 'psu:850g', drives: ['drive:nvme2'], cooler: 'cooler:aio240', case: 'case:airflow', os: 'os:win-home', fans: ['fan:p12argb', 'fan:p12argb', 'fan:p12argb'], rgb: 'rgb:strip' },
+  { name: 'Creator workstation', cpu: 'cpu:i7-14700k', mobo: 'mobo:z790', ram: ['ram:d5-64-6000'], gpu: 'gpu:rtx4080s', psu: 'psu:1000p', drives: ['drive:nvme2'], cooler: 'cooler:aio360', case: 'case:tower', os: 'os:win-pro', fans: ['fan:nfa12', 'fan:nfa12', 'fan:nfa12'] },
+  { name: 'Dream machine', cpu: 'cpu:r7-9800x3d', mobo: 'mobo:x870e', ram: ['ram:d5-64-6000'], gpu: 'gpu:rtx5090', psu: 'psu:1200p', drives: ['drive:nvme2g5'], cooler: 'cooler:aio360', case: 'case:glass', os: 'os:win-pro', fans: ['fan:unisl', 'fan:unisl', 'fan:unisl', 'fan:unisl'], rgb: 'rgb:hue' },
 ];
-export const SLOTS = ['case', 'mobo', 'cpu', 'cooler', 'ram', 'gpu', 'psu', 'drive'];
+export const SLOTS = ['case', 'mobo', 'cpu', 'cooler', 'ram', 'gpu', 'psu', 'drive', 'fan', 'net', 'rgb', 'os'];
+export const MULTI = ['ram', 'drive', 'fan'];

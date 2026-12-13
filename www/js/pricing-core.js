@@ -8,11 +8,11 @@ export function htmlToText(html) {
 /** Pull USD amounts like $1,299.99 or $249 from text. */
 export function extractPrices(text) {
   const out = [];
-  const re = /\$\s?(\d{1,2}(?:,\d{3})+|\d{2,5})(?:\.(\d{2}))?/g;
+  const re = /\$\s?(\d{1,2}(?:,\d{3})+|\d{1,5})(?:\.(\d{2}))?/g;
   let m;
   while ((m = re.exec(text))) {
     const v = parseFloat(m[1].replace(/,/g, '') + (m[2] ? '.' + m[2] : ''));
-    if (v >= 10 && v <= 6000) out.push(v);
+    if (v >= 3 && v <= 6000) out.push(v);
   }
   return out;
 }

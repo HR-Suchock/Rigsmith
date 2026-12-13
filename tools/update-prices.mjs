@@ -27,7 +27,7 @@ try { feed = JSON.parse(await readFile(FILE, 'utf8')); } catch { /* first run */
 feed.items ||= {}; feed.fx ||= { BDT: 120 };
 let hit = 0, miss = 0;
 
-for (const p of PARTS.slice(0, limit)) {
+for (const p of PARTS.filter(x => x.price > 0).slice(0, limit)) {
   const text = await ddg(ddgQuery(p));
   const prev = feed.items[p.id] && feed.items[p.id].usd;
   const price = text ? pickPrice(p.price, extractPrices(text), prev) : null;
