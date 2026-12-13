@@ -50,6 +50,17 @@ for (const [t, s] of [['more', 'inv'], ['more', 'up'], ['more', 'market'], ['mor
 // settings: currency + feed
 await click('[data-act=cur][data-v=BDT]'); await page.waitForFunction(() => document.querySelector('.money').innerText.includes('৳'));
 await click('[data-act=feed]'); await page.waitForTimeout(500);
+// v1.2: zoomable workbench and tap-a-part details
+await page.evaluate(() => { const G = __rigsmith; G.get().money = 50000; for (const [slot, pid] of [['case', 'case:budget'], ['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600']]) { G.buy(pid); const it = G.get().inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid)) throw new Error('setup ' + pid); } });
+await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=build]'); await page.waitForSelector('#rigwrap');
+assert.equal((await page.textContent('#zlab')).trim(), '100%');
+await click('[data-act=zin]'); await click('[data-act=zin]'); const zl = parseInt(await page.textContent('#zlab')); assert.ok(zl > 150, 'zoom in works ' + zl);
+await page.mouse.move(150, 300); await page.mouse.wheel(0, 400); await page.waitForTimeout(100); assert.ok(parseInt(await page.textContent('#zlab')) < zl, 'wheel zooms out');
+await click('[data-act=zfit]'); assert.equal((await page.textContent('#zlab')).trim(), '100%');
+await page.locator('#rigwrap [data-slot=cpu]').first().click({ force: true }); await page.waitForSelector('.pd', { timeout: 4000 }).catch(async e => { await shot('99-fail'); console.log(await page.evaluate(() => document.getElementById('sheet').className + ' z=' + document.getElementById('zlab').textContent)); throw e; }); assert.ok((await page.locator('.pd').first().innerText()).includes('Socket'), 'part sheet shows facts');
+await click('.pd [data-act=unslot2]'); await page.waitForSelector('.pd', { state: 'detached' }); assert.equal(await page.evaluate(() => __rigsmith.get().build.cpu), null, 'remove from part sheet');
+await page.waitForTimeout(400); await page.locator('#rigwrap [data-slot=cpu]').first().click({ force: true }); await page.waitForSelector('[data-act=install]:not([disabled])'); await click('[data-act=install]:not([disabled])'); await page.waitForTimeout(150);
+assert.ok(await page.evaluate(() => !!__rigsmith.get().build.cpu), 'reinstall from the empty slot picker');
 // back button: sheet closes first, then tab history, then home, then double-press exit
 const back = () => page.evaluate(() => window.history.back());
 await click('.tabs [data-v=shop]'); await click('.tabs [data-v=orders]');

@@ -21,7 +21,8 @@ export function renderRig(v, o = {}) {
     s += `<rect x="${mx + mw * 0.1}" y="${my + mh * 0.5}" width="${mw * 0.35}" height="${mh * 0.12}" rx="3" fill="#25352e"/><text x="${mx + 10}" y="${my + mh - 8}" font-size="8" fill="#6fae93">${v.mobo.socket} · ${v.mobo.ram}</text></g>`;
   } else s += ph(mx, my, mw, mh, 'MOTHERBOARD', 'mobo');
   const cx = mx + mw * 0.12, cy = my + mh * 0.1, cs = 60;
-  // CPU
+  // CPU (an empty cooler slot is drawn behind it so the chip stays tappable)
+  s += '<!--CPH-->';
   if (v.mobo) {
     if (v.cpu) s += `<g data-slot="cpu"><rect x="${cx}" y="${cy}" width="${cs}" height="${cs}" rx="5" fill="#8a96a3" stroke="#c3ccd5"/><rect x="${cx + 8}" y="${cy + 8}" width="${cs - 16}" height="${cs - 16}" rx="3" fill="#a9b4bf"/><text x="${cx + cs / 2}" y="${cy + cs / 2 + 3}" text-anchor="middle" font-size="8" font-weight="700" fill="#2a3138">${v.cpu.cores}C</text></g>`;
     else s += ph(cx, cy, cs, cs, 'CPU', 'cpu');
@@ -62,7 +63,7 @@ export function renderRig(v, o = {}) {
       const nf = k.size / 120; for (let i = 0; i < nf; i++) s += fan(mx + 22 + i * (rw - 44) / (nf - 1), 25, 9, pw, o.fanDead);
       s += `<circle cx="${cx + cs / 2}" cy="${cy + cs / 2}" r="22" fill="#222a33" stroke="${pw ? '#ffb020' : '#566273'}" stroke-width="2"/><text x="${cx + cs / 2}" y="${cy + cs / 2 + 3}" text-anchor="middle" font-size="7" fill="#9aa7b4">PUMP</text></g>`;
     }
-  } else if (v.mobo && v.cpu) s += ph(cx - 12, cy - 12, cs + 24, cs + 24, 'COOLER', 'cooler');
+  } else if (v.mobo && v.cpu) s = s.replace('<!--CPH-->', ph(cx - 12, cy - 12, cs + 24, cs + 24, 'COOLER', 'cooler'));
   // PSU
   const sfx = c && c.psuForm === 'SFX';
   const pw_ = sfx ? 96 : 170, py = 352;
@@ -76,12 +77,19 @@ export function renderRig(v, o = {}) {
   // rear case fans
   const rgbc = o.rgbColor || '#00e5ff';
   if (c) {
-    const n = Math.max(2, (v.fans || []).length); const ys = [215, 258, 301, 344, 387, 172];
-    for (let i = 0; i < Math.min(6, Math.max(2, n)); i++) { const f = (v.fans || [])[i]; s += f ? fan(322, ys[i], 16, pw, o.deadFan, f.rgb && pw ? rgbc : '#7d8b9a') : (i < 2 ? fan(322, ys[i + 3], 16, pw, o.deadFan) : ''); }
+    const ys = [215, 258, 301, 344, 387, 172], nf = (v.fans || []).length, show = Math.min(6, Math.max(2, nf));
+    for (let i = 0; i < show; i++) {
+      const f = (v.fans || [])[i];
+      s += `<g data-slot="fan" data-idx="${i}" class="${f ? '' : 'ph'}">${f ? fan(322, ys[i], 16, pw, o.deadFan, f.rgb && pw ? rgbc : '#7d8b9a') : (i < 2 ? fan(322, ys[i + 3], 16, pw, o.deadFan) : '')}<circle cx="322" cy="${f || i >= 2 ? ys[i] : ys[i + 3]}" r="19" fill="transparent"/></g>`;
+    }
+  }
+  // tappable chips for software and lighting, so every part of the build can be inspected on the rig
+  if (c) {
+    const chip = (x, w, label, on, slot) => `<g data-slot="${slot}" class="${on ? '' : 'ph'}"><rect x="${x}" y="360" width="${w}" height="26" rx="6" fill="${on ? '#1d232b' : 'none'}" stroke="${on ? '#4a5666' : '#5b6877'}" ${on ? '' : 'stroke-dasharray="4 3"'}/><text x="${x + w / 2}" y="377" text-anchor="middle" font-size="10" font-weight="700" fill="${on ? '#cdd6df' : '#7d8b9a'}">${label}</text></g>`;
+    s += chip(206, 42, v.os ? (v.os.win ? 'WIN' : 'LINUX') : 'OS', !!v.os, 'os') + chip(254, 42, 'RGB', !!v.rgb, 'rgb');
   }
   if (v.net && v.mobo) s += `<g data-slot="net"><rect x="${mx + mw * 0.55}" y="${my + mh * 0.5}" width="${mw * 0.38}" height="14" rx="3" fill="#1e2b3a" stroke="#4d7fb3"/><text x="${mx + mw * 0.55 + 6}" y="${my + mh * 0.5 + 10}" font-size="7" fill="#9cc6ef">${v.net.gen}</text></g>`;
   if (v.rgb && c) s += `<g pointer-events="none" class="${pw ? 'rgbline' : ''}"><rect x="12" y="12" width="336" height="406" rx="16" fill="none" stroke="${pw ? rgbc : '#4a5666'}" stroke-width="3" opacity="${pw ? 0.9 : 0.4}" ${pw ? 'filter="url(#glow)"' : ''}/></g>`;
-  if (v.os && v.mobo) s += `<text x="${mx + mw - 6}" y="${my + mh - 8}" text-anchor="end" font-size="8" fill="#6fae93">${v.os.win ? 'Windows' : 'Linux'}</text>`;
   // dust overlay
   if (dust > 0.05) {
     let d = ''; for (let i = 0; i < Math.round(dust * 60); i++) { const a = (i * 97) % 300, b = (i * 53) % 380; d += `<circle cx="${30 + a}" cy="${30 + b}" r="${2 + (i % 5)}" fill="#8b8579" opacity="${0.12 + dust * 0.25}"/>`; }

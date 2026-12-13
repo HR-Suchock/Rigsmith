@@ -31,3 +31,8 @@ Daily quests,progress,could,no,yes,genre feature
 Mining room,economy,could,no,yes,genre feature
 Cable management and screw mini-games,minigames,could,no,yes,genre feature
 Hall of Fame,progress,could,no,yes,genre feature
+"Zoom and pan the workbench (pinch, wheel, buttons)",workbench,must,yes,yes,v1.2
+Tap a part on the rig for details and actions,workbench,must,yes,yes,replace/remove/sell/upgrades/overclock/paste
+One logo across icon and intro and top bar,brand,should,yes,yes,logo.js
+App-shell feel (no selection no bounce press states),ux,should,yes,yes,v1.2
+Button crawler test,quality,should,no,yes,test/audit.mjs

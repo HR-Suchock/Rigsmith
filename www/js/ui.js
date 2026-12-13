@@ -8,6 +8,7 @@ import { playDust, playPaste, playScrews, playCables, cancelMini, miniOpen } fro
 import { refreshFeed, ddgRefresh, feedUrl } from './prices.js';
 import { introActive, skipIntro } from './intro.js';
 import { APP_VERSION } from './config.js';
+import { markSvg } from './logo.js';
 
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,7 +29,7 @@ const IC = {
   net: '<path d="M4 9a12 12 0 0 1 16 0M7 12.5a7.5 7.5 0 0 1 10 0M10 16a3 3 0 0 1 4 0"/><circle cx="12" cy="19" r="1"/>', rgb: '<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.4L12 16.7 6.4 20.2 8 13.8 3 9.5l6.5-.5z"/>',
   paste: '<path d="M8 3h8v4l-1 2v10a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2V9L8 7z"/>', os: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', check: '<path d="M5 12l5 5 9-10"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', star: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', star: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
 };
 const ico = (n, c = '') => `<svg class="ico ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
 const LABEL = { case: 'Case', mobo: 'Motherboard', cpu: 'Processor', cooler: 'CPU cooler', ram: 'Memory', gpu: 'Graphics card', psu: 'Power supply', drive: 'Storage', fan: 'Case fans', net: 'Wi-Fi card', rgb: 'Lighting', os: 'Operating system', paste: 'Thermal paste' };
@@ -67,6 +68,53 @@ export function toast(msg, kind = 'info') {
 }
 G.hooks.toast = toast;
 
+
+// ---------- zoomable workbench ----------
+const Z = { k: 1, x: 0, y: 0 }, MAXK = 4, ptrs = new Map();
+let gz = null, dirty = false, dragEnd = 0;
+const clampN = (n, a, b) => Math.min(b, Math.max(a, n));
+const gestureBusy = () => !!(gz && gz.moved && ptrs.size > 0);
+function zoomControls() {
+  return `<div class="zctl" role="group" aria-label="Zoom"><button data-act="zin" aria-label="Zoom in">+</button><button data-act="zout" aria-label="Zoom out">−</button><button data-act="zfit" aria-label="Fit to screen">${ico('fit')}</button></div><div class="zlab" id="zlab">${Math.round(Z.k * 100)}%</div>`;
+}
+function applyZ() {
+  const w = document.getElementById('rigwrap'), st = document.getElementById('stage'); if (!w || !st) return;
+  const W = w.clientWidth, H = w.clientHeight;
+  Z.k = clampN(Z.k, 1, MAXK); Z.x = clampN(Z.x, W - W * Z.k, 0); Z.y = clampN(Z.y, H - H * Z.k, 0);
+  st.style.transform = Z.k === 1 ? 'none' : `translate(${Z.x}px,${Z.y}px) scale(${Z.k})`;
+  w.classList.toggle('zoomed', Z.k > 1.01);
+  const l = document.getElementById('zlab'); if (l) l.textContent = Math.round(Z.k * 100) + '%';
+}
+function zoomAt(cx, cy, nk) { nk = clampN(nk, 1, MAXK); Z.x = cx - (cx - Z.x) * nk / Z.k; Z.y = cy - (cy - Z.y) * nk / Z.k; Z.k = nk; applyZ(); }
+function zoomCenter(f) { const w = document.getElementById('rigwrap'); if (w) zoomAt(w.clientWidth / 2, w.clientHeight / 2, Z.k * f); }
+const rel = (w, e) => { const r = w.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const dist = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+document.addEventListener('pointerdown', e => {
+  const w = e.target.closest && e.target.closest('#rigwrap'); if (!w || e.target.closest('.zctl')) return;
+  ptrs.set(e.pointerId, rel(w, e));
+  if (ptrs.size === 1) gz = { moved: false, sx: ptrs.get(e.pointerId)[0], sy: ptrs.get(e.pointerId)[1] };
+  if (ptrs.size === 2) { gz.moved = true; gz.d0 = dist(); gz.k0 = Z.k; }
+});
+document.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return; const w = document.getElementById('rigwrap'); if (!w) return;
+  const prev = ptrs.get(e.pointerId), cur = rel(w, e); ptrs.set(e.pointerId, cur);
+  if (ptrs.size === 1) {
+    if (!gz.moved && Math.hypot(cur[0] - gz.sx, cur[1] - gz.sy) < 8) return;
+    gz.moved = true; if (Z.k > 1.01) { Z.x += cur[0] - prev[0]; Z.y += cur[1] - prev[1]; applyZ(); }
+  } else if (ptrs.size === 2 && gz.d0) {
+    const [a, b] = [...ptrs.values()]; zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, gz.k0 * dist() / gz.d0);
+  }
+});
+const endPtr = e => {
+  if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId);
+  if (ptrs.size === 1 && gz) { const [p] = [...ptrs.values()]; gz.sx = p[0]; gz.sy = p[1]; gz.d0 = 0; }
+  if (!ptrs.size) { if (gz && gz.moved) dragEnd = Date.now(); gz = null; if (dirty) { dirty = false; render(); } }
+};
+document.addEventListener('pointerup', endPtr); document.addEventListener('pointercancel', endPtr);
+// a drag must never count as a tap on a part
+document.addEventListener('click', e => { if (Date.now() - dragEnd < 350 && e.target.closest && e.target.closest('#rigwrap') && !e.target.closest('.zctl')) { e.stopPropagation(); e.preventDefault(); } }, true);
+document.addEventListener('wheel', e => { const w = e.target.closest && e.target.closest('#rigwrap'); if (!w) return; e.preventDefault(); const [x, y] = rel(w, e); zoomAt(x, y, Z.k * Math.exp(-e.deltaY * 0.0016)); }, { passive: false });
+
 // ---------- navigation (also drives the Android back button) ----------
 function go(patch) { navStack.push(snap()); if (navStack.length > 30) navStack.shift(); Object.assign(ui, patch); render(); }
 export function back() {
@@ -98,14 +146,16 @@ function paintSheet() {
 let rafPending = false;
 export function render() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; paint(); }); }
 function paint() {
+  if (gestureBusy()) { dirty = true; return; }
   const S = G.get(); G.ensureQuests();
   const main = app.querySelector('main'); const st = main ? main.scrollTop : 0;
   const [xp, xn] = G.xpInto(), inc = G.incomePerMin(), qd = G.questsDone();
-  app.innerHTML = `<header class="hud"><div class="brand"><b>Rig</b>smith</div><div class="hud-r"><div class="money" aria-label="Cash">${esc(G.fmt0(S.money))}${inc ? `<small>+${esc(G.fmt0(inc))}/min</small>` : ''}</div><div class="lvl" title="Level ${G.level()}"><span>Lv ${G.level()}</span><i style="--p:${Math.round(xp / xn * 100)}%"></i></div></div></header>
+  app.innerHTML = `<header class="hud"><div class="brand">${markSvg({ cls: 'brand-mark' })}<span><b>Rig</b>smith</span></div><div class="hud-r"><div class="money" aria-label="Cash">${esc(G.fmt0(S.money))}${inc ? `<small>+${esc(G.fmt0(inc))}/min</small>` : ''}</div><div class="lvl" title="Level ${G.level()}"><span>Lv ${G.level()}</span><i style="--p:${Math.round(xp / xn * 100)}%"></i></div></div></header>
   <main id="main" tabindex="-1">${views[ui.tab]()}</main>
   <nav class="tabs" aria-label="Main">${[['home', 'Home'], ['orders', 'Orders'], ['bench', 'Bench'], ['shop', 'Shop'], ['more', 'More']].map(([k, l]) => `<button data-act="tab" data-v="${k}" class="${ui.tab === k ? 'on' : ''}" aria-current="${ui.tab === k}">${ico(k)}<span>${l}</span>${(k === 'orders' && S.activeId) || (k === 'more' && qd) ? '<em></em>' : ''}</button>`).join('')}</nav>`;
   const nm = app.querySelector('main'); if (nm) nm.scrollTop = st;
   if (sheet) paintSheet();
+  applyZ();
 }
 const card = (h, cls = '') => `<section class="card ${cls}">${h}</section>`;
 const chip = (t, k = '') => `<span class="chip ${k}">${t}</span>`;
@@ -164,7 +214,7 @@ function buildView() {
     const bm = benchmark(v, ex), c = G.checkReq(j, v, bm);
     h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><ul class="check">${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ico(ok ? 'check' : 'x')}${esc(l)}</li>`).join('')}</ul>`, 'active');
   }
-  h += `<div class="rigwrap">${renderRig(v, { powered: b.powered, dust: b.dust, rgbColor: b.look.rgb })}</div>`;
+  h += `<div class="rigwrap ${Z.k > 1.01 ? 'zoomed' : ''}" id="rigwrap"><div class="stage" id="stage">${renderRig(v, { powered: b.powered, dust: b.dust, rgbColor: b.look.rgb })}</div>${zoomControls()}</div><p class="hint">Tap any part to inspect it. Pinch or use + / − to zoom, drag to move.</p>`;
   h += `<div class="stats"><div><small>Draw</small><b>${draw} W</b></div><div><small>PSU</small><b class="${v.psu && v.psu.watts < draw ? 'bad' : ''}">${v.psu ? v.psu.watts + ' W' : '–'}</b></div><div><small>Temp °C</small><b class="${t.cpu > 90 || t.gpu > 90 ? 'bad' : ''}">${v.cpu ? t.cpu : '–'} / ${v.gpu ? t.gpu : '–'}</b></div><div><small>RAM</small><b>${totalRam(v) || '–'} GB</b></div><div><small>Style</small><b>${styleScore(v).toFixed(1)}</b></div></div>`;
   h += `<div class="btns"><button class="btn primary" data-act="power">${b.powered ? '⟳ Restart' : '⏻ Power on'}</button><button class="btn" data-act="bench-run">Benchmark</button><button class="btn" data-act="finish">Tune &amp; finish</button><button class="btn" data-act="shopfor" data-v="${firstMissing(v)}">Buy parts</button></div>`;
   if (j && j.kind === 'build') h += `<button class="btn gold wide" data-act="deliver">Deliver to ${esc(j.client)}</button>`;
@@ -197,14 +247,14 @@ function shopList() {
   items.sort((a, b) => (key(a) > key(b) ? 1 : -1));
   return items.map(p => {
     const own = S.inv.filter(i => i.pid === p.id).length, tr = G.trend(p.id), r = anyBuild && ui.cat !== 'paste' ? why(p) : null;
-    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${anyBuild && ui.cat !== 'paste' ? `<small class="${r ? 'bad' : 'good'}">${r ? '✗ ' + esc(r) : '✓ Fits your build'}</small>` : ''}${own ? `<small class="muted">You own ${own}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${tr ? `<small class="${tr > 0 ? 'bad' : 'good'}">${tr > 0 ? '▲' : '▼'} ${Math.abs(tr).toFixed(0)}</small>` : ''}<div class="mini-row"><button class="icon-btn sm" data-act="info" data-id="${p.id}" aria-label="Details">${ico('info')}</button><button class="btn primary sm" data-act="buy" data-id="${p.id}">Buy</button></div></div></article>`;
+    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${anyBuild && ui.cat !== 'paste' ? `<small class="${r ? 'bad' : 'good'}">${r ? '✗ ' + esc(r) : '✓ Fits your build'}</small>` : ''}${own ? `<small class="muted">You own ${own}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${tr ? `<small class="${tr > 0 ? 'bad' : 'good'}">${tr > 0 ? '▲' : '▼'} ${Math.abs(tr).toFixed(0)}</small>` : ''}<div class="mini-row"><button class="icon-btn sm" data-act="info" data-id="${p.id}" aria-label="Details">${ico('info')}</button><button class="btn buy sm" data-act="buy" data-id="${p.id}">Buy</button></div></div></article>`;
   }).join('') || '<p class="muted">Nothing matches.</p>';
 }
 function usedView() {
   const list = G.usedList(), S = G.get();
   return `<p class="muted small">Second-hand parts at a discount. About 1 in 5 is dead. Pay $12 to test a part before you buy. New listings appear every game day.</p>` + (list.map(l => {
     const p = BY_ID[l.pid], tested = S.used.tested[l.id];
-    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${l.cond}%</small>${tested ? `<small class="${l.bad ? 'bad' : 'good'}">${l.bad ? '✗ Tested: defective' : '✓ Tested: works'}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(l.price))}</b><div class="mini-row">${tested ? '' : `<button class="btn sm" data-act="testused" data-id="${l.id}">Test $12</button>`}<button class="btn primary sm" data-act="buyused" data-id="${l.id}">Buy</button></div></div></article>`;
+    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${l.cond}%</small>${tested ? `<small class="${l.bad ? 'bad' : 'good'}">${l.bad ? '✗ Tested: defective' : '✓ Tested: works'}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(l.price))}</b><div class="mini-row">${tested ? '' : `<button class="btn sm" data-act="testused" data-id="${l.id}">Test $12</button>`}<button class="btn buy sm" data-act="buyused" data-id="${l.id}">Buy</button></div></div></article>`;
   }).join('') || '<p class="muted">Sold out. Check back soon.</p>');
 }
 function shopView() {
@@ -234,13 +284,13 @@ function upView() {
   const S = G.get(); let h = '<h3 class="sec">Workshop</h3>';
   for (const [k, u] of Object.entries(G.UPG)) {
     const lv = S.up[k], maxed = lv >= u.max;
-    h += card(`<div class="row"><div><h3>${u.name} <small class="muted">Lv ${lv}/${u.max}</small></h3><p class="muted small">${u.desc}</p></div><button class="btn primary" data-act="upgrade" data-id="${k}" ${maxed ? 'disabled' : ''}>${maxed ? 'Maxed' : esc(G.fmt0(u.costs[lv]))}</button></div>`);
+    h += card(`<div class="row"><div><h3>${u.name} <small class="muted">Lv ${lv}/${u.max}</small></h3><p class="muted small">${u.desc}</p></div><button class="btn buy" data-act="upgrade" data-id="${k}" ${maxed ? 'disabled' : ''}>${maxed ? 'Maxed' : esc(G.fmt0(u.costs[lv]))}</button></div>`);
   }
   h += `<h3 class="sec">Mining room <small class="muted">crypto is ${G.cryptoMood() > 1.2 ? 'booming' : G.cryptoMood() < 1 ? 'slumping' : 'steady'} (×${G.cryptoMood().toFixed(2)})</small></h3>`;
   h += S.miners.length ? S.miners.map((m, i) => card(`<div class="row"><div><h3>${esc(m.name)}</h3><p class="muted small">${m.hash} hash · ${m.draw} W</p></div><div class="right"><b class="good">+${esc(G.fmt0(G.minerIncome(m)))}/min</b><button class="btn sm danger" data-act="stopmine" data-id="${i}">Scrap</button></div></div>`)).join('') : card(`<p class="muted small">${S.up.mine ? 'Build a PC with a graphics card, benchmark it, then open Tune &amp; finish › Move to mining room.' : 'Upgrade the mining room first.'}</p>`);
   h += `<h3 class="sec">Staff <small class="muted">earn while you're away (up to 6 h)</small></h3>`;
-  h += G.TECHS.map((t, i) => card(`<div class="row"><div><h3>${t.name} <small class="muted">×${S.techs[i]}</small></h3><p class="muted small">+${esc(G.fmt0(t.rate))}/min each · needs level ${t.lvl}</p></div><button class="btn primary" data-act="hire" data-id="${i}" ${G.level() < t.lvl || S.techs[i] >= 8 ? 'disabled' : ''}>${esc(G.fmt0(G.techCost(i)))}</button></div>`)).join('');
-  h += `<h3 class="sec">Decor</h3>` + G.DECOR.map(d => card(`<div class="row"><div><h3>${d.name}</h3><p class="muted small">${d.bonus}</p></div>${S.decor[d.id] ? chip('Owned') : `<button class="btn primary" data-act="decor" data-id="${d.id}">${esc(G.fmt0(d.cost))}</button>`}</div>`)).join('');
+  h += G.TECHS.map((t, i) => card(`<div class="row"><div><h3>${t.name} <small class="muted">×${S.techs[i]}</small></h3><p class="muted small">+${esc(G.fmt0(t.rate))}/min each · needs level ${t.lvl}</p></div><button class="btn buy" data-act="hire" data-id="${i}" ${G.level() < t.lvl || S.techs[i] >= 8 ? 'disabled' : ''}>${esc(G.fmt0(G.techCost(i)))}</button></div>`)).join('');
+  h += `<h3 class="sec">Decor</h3>` + G.DECOR.map(d => card(`<div class="row"><div><h3>${d.name}</h3><p class="muted small">${d.bonus}</p></div>${S.decor[d.id] ? chip('Owned') : `<button class="btn buy" data-act="decor" data-id="${d.id}">${esc(G.fmt0(d.cost))}</button>`}</div>`)).join('');
   return h;
 }
 function questsView() {
@@ -295,6 +345,64 @@ function pickerSheet(slot) {
     return h;
   });
 }
+// ---------- part detail sheet (tap a part on the rig) ----------
+const KEYS = { drive: 'drives', fan: 'fans' };
+const installedOf = slot => { const b = G.get().build; return MULTI.includes(slot) ? b[KEYS[slot] || slot].slice() : (b[slot] ? [b[slot]] : []); };
+function facts(p, slot, v, t, draw) {
+  const b = G.get().build, rows = [], add = (k, val) => { if (val !== undefined && val !== null && val !== '') rows.push([k, val]); };
+  switch (slot) {
+    case 'cpu': add('Socket', p.socket); add('Cores / threads', `${p.cores} / ${p.threads}`); add('Power (TDP)', p.tdp + ' W'); add('Gaming index', p.perf); add('Temperature', v.cooler ? t.cpu + ' °C' : 'No cooler'); add('Overclock', p.locked ? 'Locked' : '+' + Math.round(b.oc.cpu * 100) + '%'); break;
+    case 'gpu': add('Memory', p.vram + ' GB'); add('Board power', p.power + ' W'); add('Length', p.len + ' mm' + (v.case ? ` (case allows ${v.case.maxGpu})` : '')); add('Graphics index', p.perf); add('Temperature', t.gpu + ' °C'); add('Overclock', '+' + Math.round(b.oc.gpu * 100) + '%'); break;
+    case 'mobo': add('Socket', p.socket); add('Memory type', p.ram); add('Size', p.form); add('M.2 slots', p.m2); add('SATA ports', p.sata); add('Wi-Fi built in', p.wifi ? 'Yes' : 'No'); add('Overclocking', p.oc ? 'Yes' : 'No'); break;
+    case 'ram': add('Type', p.type); add('Capacity', p.gb + ' GB'); add('Speed', p.mhz + ' MHz'); add('Total in this PC', totalRam(v) + ' GB'); break;
+    case 'psu': add('Output', p.watts + ' W'); add('Efficiency', p.eff); add('Size', p.form); add('Current load', `${draw} W (${Math.round(draw / p.watts * 100)}%)`); break;
+    case 'drive': add('Type', p.kind === 'NVME' ? 'NVMe SSD' : p.kind); add('Capacity', gb(p.gb)); add('Speed', p.speed + ' MB/s'); break;
+    case 'cooler': add('Type', p.type === 'aio' ? 'Liquid (' + p.size + ' mm radiator)' : 'Air (' + p.size + ' mm tall)'); add('Cooling power', p.rating + ' W'); if (v.cpu) add('Your CPU produces', v.cpu.tdp + ' W'); break;
+    case 'case': add('Fits boards', p.forms.join(', ')); add('Max graphics card', p.maxGpu + ' mm'); add('Fan mounts', p.fans); add('Fans fitted', (v.fans || []).length); add('Side panel', p.glass ? 'Glass' : 'Solid'); break;
+    case 'fan': add('Size', '120 mm'); add('Heat removed', Math.round(p.bonus * 100) + '%'); add('Lighting', p.rgb ? 'RGB' : 'None'); add('Fans fitted', `${(v.fans || []).length} / ${v.case ? v.case.fans : '?'}`); break;
+    case 'net': add('Standard', p.gen); break;
+    case 'rgb': add('Style bonus', '+' + p.level); add('Colour', b.look.rgb); break;
+    case 'os': add('Runs Windows games', p.win ? 'Yes' : 'Some run slower'); add('Licence', p.free ? 'Free' : 'Paid'); break;
+  }
+  return rows;
+}
+function warnings(p, slot, v, t, draw) {
+  const w = [];
+  if (slot === 'psu' && draw / p.watts > 0.85) w.push('Almost no headroom. A stronger PSU is safer.');
+  if (slot === 'cpu' && v.cooler && t.cpu > 85) w.push('Running hot. Re-apply paste or fit a better cooler.');
+  if (slot === 'gpu' && t.gpu > 85) w.push('Running hot. Add case fans or improve airflow.');
+  if (slot === 'cooler' && v.cpu && p.rating < v.cpu.tdp) w.push('Weaker than the CPU needs. Expect throttling.');
+  if (slot === 'gpu' && v.case && p.len > v.case.maxGpu - 15) w.push('Tight fit inside this case.');
+  if (slot === 'case' && (v.fans || []).length < 2) w.push('Add case fans to help airflow.');
+  return w;
+}
+const EXTRA = { cpu: [['tune', 'Overclock'], ['paste', 'Re-apply paste']], gpu: [['tune', 'Overclock']], cooler: [['paste', 'Re-apply paste']], case: [['cables', 'Cable management']], rgb: [['rgbpick', 'Change colour']], fan: [['rgbpick', 'Change colour']] };
+function partItemCard(slot, uid) {
+  const v = G.view(), t = thermals(v, G.benchExtra()), draw = G.buildDraw(), it = G.invItem(uid), p = G.invPart(uid); if (!p || !it) return '';
+  const rows = facts(p, slot, v, t, draw), warn = warnings(p, slot, v, t, draw);
+  const extras = (EXTRA[slot] || []).filter(([a]) => !(a === 'rgbpick' && slot === 'fan' && !p.rgb));
+  return `<article class="pd">
+    <div class="pd-head"><div class="pimg">${ico(slot)}</div><div class="pd-title"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div><div class="pd-val"><b>${esc(G.fmt(G.sellUSD(it)))}</b><small>resale</small></div></div>
+    <div class="pd-cond"><small>Condition</small>${bar(it.cond)}<small>${Math.round(it.cond)}%</small></div>
+    <dl class="pd-facts">${rows.map(([k, x]) => `<div><dt>${esc(k)}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>
+    ${warn.map(x => `<p class="pd-warn">${ico('info')}<span>${esc(x)}</span></p>`).join('')}
+    <div class="pd-act">
+      <button class="btn" data-act="replace" data-slot="${slot}">Replace</button>
+      <button class="btn" data-act="unslot2" data-slot="${slot}" data-id="${uid}">Remove</button>
+      <button class="btn" data-act="upgradeshop" data-slot="${slot}">Upgrades</button>
+      <button class="btn" data-act="info" data-id="${p.id}">Market &amp; specs</button>
+      ${extras.map(([a, l]) => `<button class="btn" data-act="${a}">${l}</button>`).join('')}
+      <button class="btn danger" data-act="sellinst" data-slot="${slot}" data-id="${uid}">Sell</button>
+    </div></article>`;
+}
+function partSheet(slot) {
+  if (!installedOf(slot).length) return pickerSheet(slot);
+  openSheet(LABEL[slot], () => {
+    const ups = installedOf(slot); if (!ups.length) return `<p class="muted">Nothing installed.</p><button class="btn primary wide" data-act="replace" data-slot="${slot}">Install one</button>`;
+    return ups.map(u => partItemCard(slot, u)).join('') + (MULTI.includes(slot) ? `<button class="btn primary wide" data-act="replace" data-slot="${slot}">Add another</button>` : '');
+  });
+}
+
 function infoSheet(pid) {
   const p = BY_ID[pid], v = G.view(), d = G.day();
   const rows = []; const add = (k, val) => rows.push([k, val]);
@@ -425,7 +533,12 @@ const acts = {
   drop: () => ask('Drop this order?', 'The customer will leave and your reputation drops by 3.', () => G.drop(), 'Drop it'),
   daily: () => { const n = G.claimDaily(); if (n) G.toast('Daily bonus: ' + G.fmt0(n), 'good'); },
   quest: e => G.claimQuest(+e.id),
-  slot: e => pickerSheet(e.slot),
+  slot: e => partSheet(e.slot),
+  replace: e => pickerSheet(e.slot),
+  unslot2: e => { G.remove(e.slot, e.id); G.toast('Removed. It is back in your rack', 'info'); closeSheet(); },
+  sellinst: e => { const it = G.invItem(e.id); if (!it) return; ask('Sell this part?', `You get ${G.fmt(G.sellUSD(it))} and it leaves your PC.`, () => { G.remove(e.slot, e.id); G.sell(e.id); closeSheet(); }, 'Sell'); },
+  upgradeshop: e => { closeSheet(); go({ tab: 'shop', shop: 'new', cat: e.slot, sort: 'perf', q: '' }); },
+  zin: () => zoomCenter(1.4), zout: () => zoomCenter(1 / 1.4), zfit: () => { Z.k = 1; Z.x = 0; Z.y = 0; applyZ(); },
   install: e => { if (G.install(e.slot, e.id)) closeSheet(); },
   unslot: e => { G.remove(e.slot, e.id); paintSheet(); },
   power: () => runBoot(), 'bench-run': () => runBench(), tune: () => tuneSheet(), finish: () => finishSheet(), paste: () => pasteFlow(), cables: () => cablesFlow(), rgbpick: () => rgbSheet(),
@@ -455,7 +568,7 @@ const acts = {
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act],[data-slot]'); if (!t) return;
   if (t.dataset.act) { const f = acts[t.dataset.act]; if (f) { G.sfx('tap'); f({ ...t.dataset }); } return; }
-  if (t.dataset.slot && t.closest('.rig')) pickerSheet(t.dataset.slot);
+  if (t.dataset.slot && t.closest('.rig')) partSheet(t.dataset.slot);
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.slot')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') back(); });
 document.addEventListener('input', e => {

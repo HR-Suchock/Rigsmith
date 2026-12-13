@@ -38,6 +38,7 @@ npm run prices       # run the DuckDuckGo updater locally (use --limit 5 --dry t
 - **Repair desk**: 12 faults, 7 diagnostic tools, fix mini-games (dust, paste, screws, cables).
 - **Workshop**: upgrades, staff earning while you are away, mining room, decor, daily quests, achievements, Hall of Fame, market charts.
 - **Settings**: sound and music volumes, track picker, vibration, accent colour, interface size, reduce motion, intro on/off, confirmation prompts, hints, currency (USD/BDT), price feed, save export/import.
+- **Workbench**: pinch, drag, wheel or +/- to zoom the build. Tap any part (even fans, Wi-Fi, OS and lighting) to see its facts, temperature and warnings, and to replace, remove, sell, find upgrades, overclock, re-paste or tidy cables.
 - **Back button**: closes the open window or mini-game first, then steps back through screens, then goes Home. On Home, press back twice to exit.
 
 ## Layout

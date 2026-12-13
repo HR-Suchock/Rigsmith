@@ -4,7 +4,14 @@
   "webDir": "www",
   "backgroundColor": "#0d1117",
   "plugins": {
-    "CapacitorHttp": { "enabled": true }
+    "CapacitorHttp": {
+      "enabled": true
+    }
   },
-  "android": { "allowMixedContent": false }
+  "android": {
+    "allowMixedContent": false,
+    "loggingBehavior": "none",
+    "zoomEnabled": false,
+    "webContentsDebuggingEnabled": false
+  }
 }
