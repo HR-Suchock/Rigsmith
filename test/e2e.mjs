@@ -1,0 +1,54 @@
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+import assert from 'node:assert/strict';
+const URL_ = process.env.URL || 'http://127.0.0.1:8099/';
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+const page = await ctx.newPage(); const errs = [];
+page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); }); page.on('pageerror', e => errs.push(String(e)));
+const shot = n => page.screenshot({ path: `test/shots/${n}.png` });
+const money = () => page.evaluate(() => __rigsmith.get().money);
+const click = sel => page.locator(sel).first().click();
+await page.goto(URL_); await page.waitForSelector('.hud');
+await shot('01-home');
+// Shop: buy through UI
+await click('.tabs [data-v=shop]'); await page.waitForSelector('.part');
+const m0 = await money(); await click('.part [data-act=buy]'); assert.ok((await money()) < m0, 'buying costs money');
+await shot('02-shop');
+// Orders -> accept a build order by injecting a tier-1 job for determinism
+await page.evaluate(() => { const G = __rigsmith, S = G.get(); S.money = 20000; S.jobs.unshift({ id: 9001, kind: 'build', client: 'Test Client', persona: 'student', tier: 1, title: 'Office / school PC', brief: 'x', req: { cpu: 35, gpu: 11, mt: 32, ram: 16, storage: 500, ssd: true }, pay: 650, exp: G.day() + 20, xp: 50 }); G.save(); });
+await click('.tabs [data-v=orders]'); await page.waitForSelector('[data-act=accept]'); await shot('03-orders');
+await page.locator('[data-act=accept][data-id="9001"]').click(); await page.waitForSelector('svg.rig');
+// buy and install via UI picker for a couple, rest via API
+await page.evaluate(() => { const G = __rigsmith; for (const id of ['case:budget', 'mobo:b450m', 'cpu:r5-3600', 'cooler:tower', 'ram:d4-16-3200', 'gpu:gtx1650', 'psu:450b', 'drive:sata500']) G.buy(id); });
+await click('.slot[data-slot=case]'); await page.waitForSelector('[data-act=install]'); await click('[data-act=install]'); await page.waitForSelector('.sheet-card', { state: 'detached' }).catch(() => {});
+await page.evaluate(() => { const G = __rigsmith, S = G.get(); for (const [slot, pid] of [['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600'], ['cooler', 'cooler:tower'], ['ram', 'ram:d4-16-3200'], ['gpu', 'gpu:gtx1650'], ['psu', 'psu:450b'], ['drive', 'drive:sata500']]) { const it = S.inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid)) throw new Error('install failed ' + pid); } });
+await page.waitForTimeout(300); await shot('04-bench-built');
+// bad install is rejected
+const rejected = await page.evaluate(() => { const G = __rigsmith; const it = G.giveItem('cpu:r5-7600'); return G.install('cpu', it.uid); });
+assert.equal(rejected, false, 'AM5 CPU rejected on AM4 board');
+// power on
+await click('[data-act=power]'); await page.waitForSelector('.result.good', { timeout: 8000 }); await shot('05-boot'); await click('.sheet-card [data-act=close].btn');
+// benchmark
+await click('[data-act=bench-run]'); await page.waitForSelector('.score', { timeout: 8000 }); await shot('06-bench'); await click('.sheet-card [data-act=close].btn');
+// deliver
+const m1 = await money(); await click('[data-act=deliver]'); await page.waitForTimeout(300);
+assert.ok((await money()) > m1, 'delivery pays'); assert.equal(await page.evaluate(() => __rigsmith.get().stats.built), 1);
+// repair job: dead PSU
+await page.evaluate(() => { const G = __rigsmith, S = G.get(); S.up.tool = 1; S.jobs.unshift({ id: 9002, kind: 'repair', client: 'Fix Me', persona: 'student', tier: 1, fault: 'psu_dead', title: 'Completely dead', brief: 'dead', pay: 70, exp: G.day() + 20, xp: 30, rep: { used: {}, clues: [], wrong: 0, actions: 0, dust: 0.1 } }); G.accept(9002); G.save(); });
+await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=repair]'); await page.waitForSelector('.tool');
+await click('.tool[data-id=psu]'); await shot('07-repair'); 
+await click('.slot[data-id=cmos]'); await page.waitForTimeout(200); // wrong fix
+assert.equal(await page.evaluate(() => __rigsmith.get().jobs.find(j => j.id === 9002).rep.wrong), 1);
+await click('.slot[data-id=psu]'); await page.waitForSelector('[data-act=usepart]'); await click('[data-act=usepart]'); await page.waitForSelector('.result.good'); await shot('08-fixed'); await click('.sheet-card [data-act=close].btn');
+assert.equal(await page.evaluate(() => __rigsmith.get().stats.repaired), 1);
+// tabs render
+for (const [t, s] of [['more', 'inv'], ['more', 'up'], ['more', 'market'], ['more', 'stats'], ['more', 'settings']]) { await click(`.tabs [data-v=${t}]`); await click(`[data-act=moretab][data-v=${s}]`); await page.waitForTimeout(100); await shot('09-more-' + s); }
+// settings: currency + feed
+await click('[data-act=cur][data-v=BDT]'); await page.waitForFunction(() => document.querySelector('.money').innerText.includes('৳'));
+await click('[data-act=feed]'); await page.waitForTimeout(500);
+// persistence
+await page.reload(); await page.waitForSelector('.hud'); assert.equal(await page.evaluate(() => __rigsmith.get().stats.built), 1, 'save persists');
+// minigames
+await page.evaluate(() => { const G = __rigsmith; G.get().settings.cur = 'USD'; });
+console.log('console errors:', errs.length ? errs : 'none');
+await b.close(); assert.equal(errs.length, 0, 'no console errors'); console.log('e2e passed');

@@ -1,0 +1,22 @@
+feature,area,priority,original,clone,notes
+Part shop with 8 categories,shop,must,yes,yes,
+Compatibility checking (socket/RAM/form factor/PSU/clearance),builder,must,yes,yes,
+Visual case with slot installation,builder,must,yes,yes,
+Boot/POST simulation,builder,must,yes,yes,
+Benchmark score + FPS per game,bench,must,yes,yes,
+Customer build orders,jobs,must,yes,yes,
+Repair jobs with hidden faults,jobs,must,yes,yes,
+Diagnostic tools,repair,should,yes,yes,
+Cleaning/thermal paste/screw mini-games,minigame,should,yes,partial,dust + paste mini-games done; screws not built
+CPU/GPU overclocking with temps,bench,should,yes,yes,
+Inventory and selling used parts,economy,must,yes,yes,
+Workshop upgrades,progression,should,yes,yes,
+Hire staff / idle income,progression,could,yes,yes,
+Daily reward,retention,could,yes,yes,
+Achievements,retention,could,yes,yes,
+Live price feed (DuckDuckGo),economy,must,no,partial,"code + tests done; live DDG run happens in GitHub Actions (blocked in build sandbox, so not yet observed live)"
+Currency USD/BDT,settings,should,no,yes,new feature
+Save export/import,settings,should,no,yes,
+Ads,monetisation,skip,yes,skip,removed by request
+In-app purchases,monetisation,skip,yes,skip,removed by request
+Leaderboards,social,skip,yes,skip,needs server

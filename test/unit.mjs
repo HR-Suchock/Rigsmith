@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { PARTS, BY_ID, TIERS } from '../www/js/parts.js';
+import { fitReason, invalidSlots } from '../www/js/compat.js';
+import { benchmark, boot } from '../www/js/sim.js';
+import { extractPrices, pickPrice, parseFx } from '../www/js/pricing-core.js';
+const view = t => ({ case: BY_ID[t.case], mobo: BY_ID[t.mobo], cpu: BY_ID[t.cpu], cooler: BY_ID[t.cooler], gpu: BY_ID[t.gpu], psu: BY_ID[t.psu], ram: t.ram.map(i => BY_ID[i]), drives: t.drives.map(i => BY_ID[i]) });
+for (let i = 1; i < TIERS.length; i++) { const v = view(TIERS[i]); assert.equal(invalidSlots(v).length, 0, 'tier ' + i + ' valid'); assert.equal(benchmark(v, { pasteQ: 0.9 }).outcome, 'stable', 'tier ' + i + ' stable'); }
+for (const p of PARTS) assert.ok(p.price > 0 && p.id.startsWith(p.cat + ':'), p.id);
+const v = view(TIERS[2]);
+assert.ok(fitReason(v, 'cpu', BY_ID['cpu:r5-7600']), 'AM5 CPU on AM4 board must be rejected');
+assert.ok(fitReason(v, 'ram', BY_ID['ram:d5-32-6000']), 'DDR5 on DDR4 board must be rejected');
+assert.ok(fitReason({ ...v, case: BY_ID['case:itx'] }, 'gpu', BY_ID['gpu:rtx4090']), '4090 does not fit ITX');
+assert.ok(fitReason({ ...v, mobo: null }, 'gpu', BY_ID['gpu:rtx4060']), 'needs motherboard first');
+const weak = { ...v, psu: BY_ID['psu:450b'], gpu: BY_ID['gpu:rtx4090'], case: BY_ID['case:tower'] };
+assert.equal(benchmark(weak, {}).outcome === 'psu' || !benchmark(weak, {}).ok, true, 'weak PSU fails');
+assert.equal(boot({ ...v, cooler: null }).failure.code, 'NOCOOL');
+assert.equal(boot({ ...v, gpu: null }).failure.code, 'NOGPU');
+assert.equal(benchmark(v, { oc: { cpu: 0.15, gpu: 0 }, lotCpu: 0, pasteQ: 1 }).outcome, 'burnout');
+assert.equal(benchmark(v, { oc: { cpu: 0.05, gpu: 0 }, lotCpu: 0, pasteQ: 1 }).outcome, 'crash');
+assert.deepEqual(extractPrices('only $5 and $7,000 and $249.99 and $1,199'), [249.99, 1199]);
+assert.equal(pickPrice(300, [290, 310, 5000]), 300);
+assert.equal(pickPrice(300, [290]), null, 'one sample is not enough');
+assert.equal(parseFx('1 US Dollar = 122.4 Bangladeshi Taka'), 122.4);
+console.log('unit tests passed:', PARTS.length, 'parts,', TIERS.length - 1, 'tiers');

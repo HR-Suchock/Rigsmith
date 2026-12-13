@@ -1,0 +1,131 @@
+// Rigsmith parts catalogue. Prices are USD base prices; the live feed overrides them.
+export const CATS = [
+  { id: 'case', label: 'Cases', icon: '▣' },
+  { id: 'mobo', label: 'Motherboards', icon: '◫' },
+  { id: 'cpu', label: 'Processors', icon: '◼' },
+  { id: 'cooler', label: 'Coolers', icon: '✺' },
+  { id: 'ram', label: 'Memory', icon: '▮▮' },
+  { id: 'gpu', label: 'Graphics', icon: '▰' },
+  { id: 'psu', label: 'Power', icon: '⚡' },
+  { id: 'drive', label: 'Storage', icon: '▤' },
+];
+const ALLSOCK = ['AM4', 'AM5', 'LGA1700', 'LGA1851'];
+const list = [];
+const P = (cat, id, name, price, s) => list.push({ cat, id: cat + ':' + id, name, price, ...s });
+
+// ---- CPUs: perf = gaming index (0-100), mt = multi-thread index
+const C = (id, name, price, socket, cores, threads, tdp, perf, mt, extra = {}) =>
+  P('cpu', id, name, price, { socket, cores, threads, tdp, perf, mt, igpu: true, locked: false, ...extra });
+C('r5-3600', 'AMD Ryzen 5 3600', 95, 'AM4', 6, 12, 65, 38, 36, { igpu: false });
+C('r5-5600', 'AMD Ryzen 5 5600', 120, 'AM4', 6, 12, 65, 52, 42, { igpu: false });
+C('r7-5700x', 'AMD Ryzen 7 5700X', 150, 'AM4', 8, 16, 76, 55, 55, { igpu: false });
+C('r7-5800x3d', 'AMD Ryzen 7 5800X3D', 300, 'AM4', 8, 16, 105, 72, 56, { igpu: false });
+C('r5-7600', 'AMD Ryzen 5 7600', 190, 'AM5', 6, 12, 88, 66, 50);
+C('r5-9600x', 'AMD Ryzen 5 9600X', 230, 'AM5', 6, 12, 90, 72, 52);
+C('r7-7800x3d', 'AMD Ryzen 7 7800X3D', 400, 'AM5', 8, 16, 120, 88, 62);
+C('r7-9800x3d', 'AMD Ryzen 7 9800X3D', 480, 'AM5', 8, 16, 120, 100, 65);
+C('r9-7950x', 'AMD Ryzen 9 7950X', 480, 'AM5', 16, 32, 170, 80, 100);
+C('i3-12100f', 'Intel Core i3-12100F', 100, 'LGA1700', 4, 8, 89, 42, 28, { igpu: false, locked: true });
+C('i5-12400f', 'Intel Core i5-12400F', 130, 'LGA1700', 6, 12, 117, 52, 40, { igpu: false, locked: true });
+C('i5-13600k', 'Intel Core i5-13600K', 280, 'LGA1700', 14, 20, 181, 70, 78);
+C('i7-14700k', 'Intel Core i7-14700K', 380, 'LGA1700', 20, 28, 253, 80, 90);
+C('i9-14900k', 'Intel Core i9-14900K', 520, 'LGA1700', 24, 32, 253, 86, 98);
+C('u5-245k', 'Intel Core Ultra 5 245K', 300, 'LGA1851', 14, 14, 159, 72, 72);
+C('u7-265k', 'Intel Core Ultra 7 265K', 390, 'LGA1851', 20, 20, 250, 82, 88);
+
+// ---- Motherboards
+const M = (id, name, price, socket, ram, form, m2, sata, slots, oc) =>
+  P('mobo', id, name, price, { socket, ram, form, m2, sata, slots, oc });
+M('b450m', 'MSI B450M Pro-VDH Max', 70, 'AM4', 'DDR4', 'mATX', 1, 4, 2, true);
+M('b550', 'Gigabyte B550 AORUS Elite', 110, 'AM4', 'DDR4', 'ATX', 2, 6, 4, true);
+M('a620m', 'ASRock A620M-HDV', 90, 'AM5', 'DDR5', 'mATX', 1, 4, 2, false);
+M('b650', 'MSI MAG B650 Tomahawk', 150, 'AM5', 'DDR5', 'ATX', 2, 6, 4, true);
+M('b650i', 'ASUS ROG Strix B650E-I', 190, 'AM5', 'DDR5', 'ITX', 2, 4, 2, true);
+M('x870e', 'ASUS ROG Crosshair X870E Hero', 380, 'AM5', 'DDR5', 'ATX', 4, 6, 4, true);
+M('h610m', 'ASUS Prime H610M-K', 75, 'LGA1700', 'DDR4', 'mATX', 1, 4, 2, false);
+M('b660', 'MSI PRO B660-A DDR4', 120, 'LGA1700', 'DDR4', 'ATX', 2, 6, 4, false);
+M('b760', 'Gigabyte B760 Gaming X', 150, 'LGA1700', 'DDR5', 'ATX', 2, 6, 4, false);
+M('z790', 'ASUS ROG Strix Z790-E', 230, 'LGA1700', 'DDR5', 'ATX', 3, 6, 4, true);
+M('z790i', 'ASUS ROG Strix Z790-I', 260, 'LGA1700', 'DDR5', 'ITX', 2, 4, 2, true);
+M('z890', 'MSI MAG Z890 Tomahawk', 260, 'LGA1851', 'DDR5', 'ATX', 3, 6, 4, true);
+
+// ---- Memory kits (sticks = slots used)
+const R = (id, name, price, type, gb, sticks, mhz) => P('ram', id, name, price, { type, gb, sticks, mhz });
+R('d4-16-3200', 'Corsair Vengeance LPX 16GB (2x8) DDR4-3200', 35, 'DDR4', 16, 2, 3200);
+R('d4-32-3600', 'G.Skill Ripjaws V 32GB (2x16) DDR4-3600', 65, 'DDR4', 32, 2, 3600);
+R('d5-16-5200', 'Crucial 16GB (2x8) DDR5-5200', 45, 'DDR5', 16, 2, 5200);
+R('d5-32-6000', 'Kingston Fury Beast 32GB (2x16) DDR5-6000', 90, 'DDR5', 32, 2, 6000);
+R('d5-32-7200', 'G.Skill Trident Z5 32GB (2x16) DDR5-7200', 125, 'DDR5', 32, 2, 7200);
+R('d5-64-6000', 'Corsair Vengeance 64GB (2x32) DDR5-6000', 170, 'DDR5', 64, 2, 6000);
+
+// ---- Graphics cards
+const G = (id, name, price, len, power, perf, vram) => P('gpu', id, name, price, { len, power, perf, vram });
+G('gtx1650', 'NVIDIA GeForce GTX 1650 4GB', 140, 200, 75, 12, 4);
+G('rx6600', 'AMD Radeon RX 6600 8GB', 190, 240, 132, 26, 8);
+G('rtx3060', 'NVIDIA GeForce RTX 3060 12GB', 280, 242, 170, 30, 12);
+G('rtx4060', 'NVIDIA GeForce RTX 4060 8GB', 300, 240, 115, 34, 8);
+G('rx7600xt', 'AMD Radeon RX 7600 XT 16GB', 320, 280, 190, 36, 16);
+G('rtx4060ti', 'NVIDIA GeForce RTX 4060 Ti 16GB', 430, 250, 165, 41, 16);
+G('rx7800xt', 'AMD Radeon RX 7800 XT 16GB', 480, 267, 263, 55, 16);
+G('rtx4070s', 'NVIDIA GeForce RTX 4070 Super 12GB', 600, 285, 220, 60, 12);
+G('rx7900xtx', 'AMD Radeon RX 7900 XTX 24GB', 900, 287, 355, 82, 24);
+G('rtx4080s', 'NVIDIA GeForce RTX 4080 Super 16GB', 1000, 304, 320, 88, 16);
+G('rtx4090', 'NVIDIA GeForce RTX 4090 24GB', 1800, 336, 450, 100, 24);
+G('rtx5090', 'NVIDIA GeForce RTX 5090 32GB', 2000, 357, 575, 122, 32);
+
+// ---- Power supplies
+const U = (id, name, price, watts, eff, type = 'ATX') => P('psu', id, name, price, { watts, eff, form: type });
+U('450b', 'EVGA 450 BR 450W 80+ Bronze', 40, 450, 'Bronze');
+U('550b', 'Corsair CV550 550W 80+ Bronze', 50, 550, 'Bronze');
+U('650g', 'Corsair RM650e 650W 80+ Gold', 75, 650, 'Gold');
+U('750g', 'Seasonic Focus GX-750 750W 80+ Gold', 95, 750, 'Gold');
+U('850g', 'Corsair RM850x 850W 80+ Gold', 120, 850, 'Gold');
+U('1000p', 'Seasonic Prime TX-1000 1000W 80+ Titanium', 190, 1000, 'Titanium');
+U('1200p', 'be quiet! Dark Power 13 1200W 80+ Titanium', 260, 1200, 'Titanium');
+U('sfx650', 'Corsair SF650 650W SFX 80+ Platinum', 120, 650, 'Platinum', 'SFX');
+
+// ---- Storage
+const D = (id, name, price, kind, gb, speed) => P('drive', id, name, price, { kind, gb, speed });
+D('hdd1', 'Seagate Barracuda 1TB HDD', 45, 'HDD', 1000, 150);
+D('hdd2', 'WD Blue 2TB HDD', 60, 'HDD', 2000, 180);
+D('sata500', 'Crucial MX500 500GB SATA SSD', 35, 'SATA', 500, 550);
+D('sata1', 'Samsung 870 EVO 1TB SATA SSD', 60, 'SATA', 1000, 560);
+D('nvme500', 'WD Blue SN570 500GB NVMe', 40, 'NVME', 500, 3000);
+D('nvme1', 'Samsung 980 Pro 1TB NVMe', 65, 'NVME', 1000, 5000);
+D('nvme2', 'WD Black SN850X 2TB NVMe', 120, 'NVME', 2000, 7000);
+D('nvme2g5', 'Crucial T705 2TB NVMe Gen5', 250, 'NVME', 2000, 12000);
+
+// ---- Coolers (rating = watts it can hold at ~88C)
+const K = (id, name, price, type, rating, size, sockets, db) => P('cooler', id, name, price, { type, rating, size, sockets, db });
+K('legacy', 'Cooler Master Hyper H410R (AM4/LGA1700)', 18, 'air', 100, 136, ['AM4', 'LGA1700'], 30);
+K('lp', 'Noctua NH-L9 Low Profile', 50, 'air', 90, 37, ALLSOCK, 20);
+K('tower', 'Thermalright Assassin X 120', 25, 'air', 150, 148, ALLSOCK, 26);
+K('dual', 'Noctua NH-D15', 110, 'air', 240, 165, ALLSOCK, 24);
+K('aio240', 'Arctic Liquid Freezer III 240', 85, 'aio', 270, 240, ALLSOCK, 28);
+K('aio360', 'Arctic Liquid Freezer III 360', 130, 'aio', 380, 360, ALLSOCK, 30);
+
+// ---- Cases (size: airflow factor lower = cooler)
+const CS = (id, name, price, forms, maxGpu, maxCooler, rads, psu, airflow, color) =>
+  P('case', id, name, price, { forms, maxGpu, maxCooler, rads, psuForm: psu, airflow, color });
+CS('itx', 'Cooler Master NR200 (Mini-ITX)', 110, ['ITX'], 330, 76, [240], 'SFX', 1.12, '#3a4350');
+CS('compact', 'Fractal Pop Mini Air (mATX)', 70, ['ITX', 'mATX'], 300, 160, [240], 'ATX', 1.04, '#2d3a45');
+CS('budget', 'Deepcool CC560 Mid Tower', 55, ['ITX', 'mATX', 'ATX'], 330, 165, [240], 'ATX', 1.0, '#2a2f38');
+CS('airflow', 'Lian Li Lancool 216 Mid Tower', 110, ['ITX', 'mATX', 'ATX'], 392, 180, [240, 360], 'ATX', 0.88, '#33404d');
+CS('tower', 'Corsair 7000D Airflow Full Tower', 240, ['ITX', 'mATX', 'ATX'], 450, 190, [240, 360], 'ATX', 0.8, '#3b3a4a');
+
+export const PARTS = list;
+export const BY_ID = Object.fromEntries(list.map(p => [p.id, p]));
+export const byCat = c => list.filter(p => p.cat === c);
+
+// Reference builds per tier: used to generate fair customer budgets and requirements.
+export const TIERS = [
+  null,
+  { name: 'Office / school', cpu: 'cpu:r5-3600', mobo: 'mobo:b450m', ram: ['ram:d4-16-3200'], gpu: 'gpu:gtx1650', psu: 'psu:450b', drives: ['drive:sata500'], cooler: 'cooler:tower', case: 'case:budget' },
+  { name: '1080p starter', cpu: 'cpu:r5-5600', mobo: 'mobo:b550', ram: ['ram:d4-16-3200'], gpu: 'gpu:rx6600', psu: 'psu:550b', drives: ['drive:nvme500'], cooler: 'cooler:tower', case: 'case:budget' },
+  { name: '1080p high', cpu: 'cpu:i5-12400f', mobo: 'mobo:b660', ram: ['ram:d4-32-3600'], gpu: 'gpu:rtx4060', psu: 'psu:650g', drives: ['drive:nvme1'], cooler: 'cooler:tower', case: 'case:airflow' },
+  { name: '1440p gamer', cpu: 'cpu:r5-7600', mobo: 'mobo:b650', ram: ['ram:d5-32-6000'], gpu: 'gpu:rx7800xt', psu: 'psu:750g', drives: ['drive:nvme1'], cooler: 'cooler:dual', case: 'case:airflow' },
+  { name: 'Streamer', cpu: 'cpu:r7-7800x3d', mobo: 'mobo:b650', ram: ['ram:d5-32-6000'], gpu: 'gpu:rtx4070s', psu: 'psu:850g', drives: ['drive:nvme2'], cooler: 'cooler:aio240', case: 'case:airflow' },
+  { name: 'Creator workstation', cpu: 'cpu:i7-14700k', mobo: 'mobo:z790', ram: ['ram:d5-64-6000'], gpu: 'gpu:rtx4080s', psu: 'psu:1000p', drives: ['drive:nvme2'], cooler: 'cooler:aio360', case: 'case:tower' },
+  { name: 'Dream machine', cpu: 'cpu:r7-9800x3d', mobo: 'mobo:x870e', ram: ['ram:d5-64-6000'], gpu: 'gpu:rtx5090', psu: 'psu:1200p', drives: ['drive:nvme2g5'], cooler: 'cooler:aio360', case: 'case:tower' },
+];
+export const SLOTS = ['case', 'mobo', 'cpu', 'cooler', 'ram', 'gpu', 'psu', 'drive'];

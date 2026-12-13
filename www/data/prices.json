@@ -1,0 +1,373 @@
+{
+ "updated": "2026-12-13T00:00:00Z",
+ "fx": {
+  "BDT": 122
+ },
+ "items": {
+  "cpu:r5-3600": {
+   "usd": 95,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:r5-5600": {
+   "usd": 120,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:r7-5700x": {
+   "usd": 150,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:r7-5800x3d": {
+   "usd": 300,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:r5-7600": {
+   "usd": 190,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:r5-9600x": {
+   "usd": 230,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:r7-7800x3d": {
+   "usd": 400,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:r7-9800x3d": {
+   "usd": 480,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:r9-7950x": {
+   "usd": 480,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:i3-12100f": {
+   "usd": 100,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:i5-12400f": {
+   "usd": 130,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:i5-13600k": {
+   "usd": 280,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:i7-14700k": {
+   "usd": 380,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:i9-14900k": {
+   "usd": 520,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:u5-245k": {
+   "usd": 300,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cpu:u7-265k": {
+   "usd": 390,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:b450m": {
+   "usd": 70,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:b550": {
+   "usd": 110,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:a620m": {
+   "usd": 90,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:b650": {
+   "usd": 150,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:b650i": {
+   "usd": 190,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:x870e": {
+   "usd": 380,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:h610m": {
+   "usd": 75,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:b660": {
+   "usd": 120,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:b760": {
+   "usd": 150,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:z790": {
+   "usd": 230,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:z790i": {
+   "usd": 260,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "mobo:z890": {
+   "usd": 260,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "ram:d4-16-3200": {
+   "usd": 35,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "ram:d4-32-3600": {
+   "usd": 65,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "ram:d5-16-5200": {
+   "usd": 45,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "ram:d5-32-6000": {
+   "usd": 90,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "ram:d5-32-7200": {
+   "usd": 125,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "ram:d5-64-6000": {
+   "usd": 170,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:gtx1650": {
+   "usd": 140,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rx6600": {
+   "usd": 190,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rtx3060": {
+   "usd": 280,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rtx4060": {
+   "usd": 300,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rx7600xt": {
+   "usd": 320,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rtx4060ti": {
+   "usd": 430,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rx7800xt": {
+   "usd": 480,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rtx4070s": {
+   "usd": 600,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rx7900xtx": {
+   "usd": 900,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rtx4080s": {
+   "usd": 1000,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rtx4090": {
+   "usd": 1800,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "gpu:rtx5090": {
+   "usd": 2000,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "psu:450b": {
+   "usd": 40,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "psu:550b": {
+   "usd": 50,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "psu:650g": {
+   "usd": 75,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "psu:750g": {
+   "usd": 95,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "psu:850g": {
+   "usd": 120,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "psu:1000p": {
+   "usd": 190,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "psu:1200p": {
+   "usd": 260,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "psu:sfx650": {
+   "usd": 120,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "drive:hdd1": {
+   "usd": 45,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "drive:hdd2": {
+   "usd": 60,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "drive:sata500": {
+   "usd": 35,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "drive:sata1": {
+   "usd": 60,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "drive:nvme500": {
+   "usd": 40,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "drive:nvme1": {
+   "usd": 65,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "drive:nvme2": {
+   "usd": 120,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "drive:nvme2g5": {
+   "usd": 250,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cooler:legacy": {
+   "usd": 18,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cooler:lp": {
+   "usd": 50,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cooler:tower": {
+   "usd": 25,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cooler:dual": {
+   "usd": 110,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cooler:aio240": {
+   "usd": 85,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "cooler:aio360": {
+   "usd": 130,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "case:itx": {
+   "usd": 110,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "case:compact": {
+   "usd": 70,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "case:budget": {
+   "usd": 55,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "case:airflow": {
+   "usd": 110,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  },
+  "case:tower": {
+   "usd": 240,
+   "src": "catalogue",
+   "ts": "2026-12-13T00:00:00Z"
+  }
+ }
+}
