@@ -1,1 +1,84 @@
+name: Build Android APK
 
+on:
+  push:
+    branches: [main, master]
+    paths-ignore: ['www/data/prices.json']   # price refreshes do not need a new APK
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Point the app at this repository's live price feed
+        run: |
+          URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.repository.default_branch }}/www/data/prices.json"
+          sed -i "s|__FEED_URL__|$URL|" www/js/config.js
+          grep FEED www/js/config.js
+
+      - name: Create Android project and app icons
+        run: |
+          npx cap add android
+          npx @capacitor/assets generate --android --iconBackgroundColor '#0d1117' --splashBackgroundColor '#0d1117'
+          npx cap sync android
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -e
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+            ALIAS="$KEY_ALIAS"; PASS="$KEYSTORE_PASSWORD"
+          else
+            echo "::warning::No KEYSTORE_* secrets found. Signing with a temporary key. Updates over an older install will need an uninstall first. See README."
+            PASS=rigsmith-temp; ALIAS=temp
+            keytool -genkeypair -keystore release.jks -alias $ALIAS -keyalg RSA -keysize 2048 -validity 10000 -storepass $PASS -keypass $PASS -dname "CN=Rigsmith"
+          fi
+          BT=$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+          UNSIGNED=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          $ANDROID_HOME/build-tools/$BT/zipalign -f -p 4 "$UNSIGNED" aligned.apk
+          $ANDROID_HOME/build-tools/$BT/apksigner sign --ks release.jks --ks-key-alias $ALIAS --ks-pass pass:$PASS --key-pass pass:$PASS --out Rigsmith.apk aligned.apk
+          $ANDROID_HOME/build-tools/$BT/apksigner verify Rigsmith.apk
+          rm -f release.jks
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rigsmith-apk
+          path: Rigsmith.apk
+
+      - name: Publish as the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest Rigsmith.apk --title "Rigsmith (build ${{ github.run_number }})" --notes "Direct APK download. Built from ${{ github.sha }}."
