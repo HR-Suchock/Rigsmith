@@ -1,11 +1,12 @@
 import * as G from './state.js';
 import { render, toast, applySettings, onBackPressed } from './ui.js';
 import * as audio from './audio.js';
-import { refreshFeed } from './prices.js';
+import { autoRefresh } from './prices.js';
 import { runIntro } from './intro.js';
 
 G.load();
 applySettings();
+audio.unlock(); // starts sound at once where the WebView allows it; the first touch retries otherwise
 G.on(render);
 G.ensureJobs();
 const S = () => G.get().settings;
@@ -36,14 +37,17 @@ document.addEventListener('visibilitychange', () => {
   else { audio.resume(); const o = G.offlineEarnings(); if (o) toast(`Your techs earned ${G.fmt(o.gain)} while you were away`, 'good'); G.ensureJobs(); render(); }
 });
 
+import * as X from './extras.js';
+G.hooks.charge = X.charge; G.hooks.cashback = X.cashback; G.hooks.extraIncome = X.aiIncome; X.X(); X.tickDays();
+setInterval(() => { X.tickDays(); }, 5000);
 // ---- start ----
-const feed = refreshFeed();
+const feed = autoRefresh();
 const begin = async () => {
   if (S().intro) await runIntro({ ready: feed, reduce: S().reduceMotion });
   render();
   const off = G.offlineEarnings();
   if (off) setTimeout(() => toast(`Your techs earned ${G.fmt(off.gain)} while you were away`, 'good'), 500);
-  feed.then(r => { if (r.ok && r.n) toast(`Market prices updated (${r.n})`, 'info'); });
+  feed.then(r => { if (r.ok && (r.n || r.hit)) toast('Market prices updated', 'info'); });
 };
 render();
 begin();

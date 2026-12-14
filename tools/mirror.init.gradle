@@ -1,0 +1,18 @@
+// Maven Central rate-limits shared CI addresses (HTTP 429). Google runs an official mirror of Central,
+// so every Maven Central repository in the build is pointed at it. Installed by the workflow into ~/.gradle/init.d/.
+def MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def isCentral = { String u -> u.contains('repo.maven.apache.org') || u.contains('repo1.maven.org') }
+def fixRepos = { repos ->
+  repos.all { repo ->
+    if (repo instanceof MavenArtifactRepository && isCentral(repo.url.toString())) {
+      repo.url = MIRROR
+    }
+  }
+}
+gradle.beforeSettings { settings ->
+  fixRepos(settings.pluginManagement.repositories)
+}
+gradle.allprojects { project ->
+  fixRepos(project.buildscript.repositories)
+  fixRepos(project.repositories)
+}

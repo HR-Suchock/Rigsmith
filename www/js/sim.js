@@ -18,7 +18,8 @@ export function thermals(v, extra = {}) {
   const fan = extra.fanDead ? 3.2 : 1;
   const cpu = v.cpu && v.cooler ? 30 + 70 * ((v.cpu.tdp * Math.pow(1 + oc.cpu, 2.6)) / v.cooler.rating) * air * dust * paste * fan : v.cpu ? 130 : 0;
   const gpu = v.gpu ? 34 + v.gpu.power * Math.pow(1 + oc.gpu, 2.4) * 0.085 * air * dust : 0;
-  return { cpu: Math.round(cpu), gpu: Math.round(gpu) };
+  const cT = extra.curveT || 0;
+  return { cpu: Math.round(cpu + (v.cpu ? cT : 0)), gpu: Math.round(gpu + (v.gpu ? cT : 0)) };
 }
 
 /** Power-on self test: returns steps and the first failure. */
@@ -53,7 +54,7 @@ export function benchmark(v, extra = {}) {
   const mt = v.cpu.mt * (1 + oc.cpu * 0.9) * cpuF;
   const gpuPerf = v.gpu ? v.gpu.perf * (1 + oc.gpu * 0.7) * gpuF : 2.5;
   const ramGB = totalRam(v);
-  const ramF = (ramGB < 8 ? 0.7 : ramGB < 16 ? 0.86 : ramGB < 32 ? 1 : 1.02) * (v.ram.reduce((n, r) => n + r.sticks, 0) >= 2 ? 1 : 0.88) * (1 + (Math.max(...v.ram.map(r => r.mhz)) - 3200) / 40000);
+  const ramF = (extra.ramMul || 1) * (ramGB < 8 ? 0.7 : ramGB < 16 ? 0.86 : ramGB < 32 ? 1 : 1.02) * (v.ram.reduce((n, r) => n + r.sticks, 0) >= 2 ? 1 : 0.88) * (1 + (Math.max(...v.ram.map(r => r.mhz)) - 3200) / 40000);
   const vram = v.gpu ? v.gpu.vram : 1;
   const fastest = Math.max(...v.drives.map(d => d.speed));
   const loadSec = Math.round(Math.max(6, 70 - Math.min(fastest, 6000) / 100)) ;
@@ -65,7 +66,7 @@ export function benchmark(v, extra = {}) {
     for (const r of [1080, 1440, 2160]) {
       const gp = gpuPerf * g.gk * RES[r] * (vram < g.vram[r] ? 0.45 : 1);
       const cp = cpuPerf * g.ck * (r === 2160 ? 1.05 : 1);
-      fps[g.id][r] = Math.max(1, Math.round(Math.min(gp, cp) * ramF * osF * (v.gpu ? 1 : 0.5)));
+      fps[g.id][r] = Math.max(1, Math.round(Math.min(gp, cp) * ramF * osF * (extra.fpsMul || 1) * (v.gpu ? 1 : 0.5)));
     }
   }
   const score = Math.round((gpuPerf * 0.6 + cpuPerf * 0.25 + mt * 0.15) * ramF * 100);

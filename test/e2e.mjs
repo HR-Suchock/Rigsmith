@@ -10,7 +10,7 @@ const money = () => page.evaluate(() => __rigsmith.get().money);
 const click = sel => page.locator(sel).first().click();
 await page.goto(URL_); await page.waitForSelector('#intro');
 await page.waitForTimeout(1800); await shot('00-intro');
-await page.waitForSelector('.in-start:not([disabled])', { timeout: 8000 }); await page.locator('.in-start').dispatchEvent('click');
+assert.equal(await page.locator('.in-start').count(), 0, 'no play button'); await page.mouse.click(200, 300);
 await page.waitForSelector('#intro', { state: 'detached' }); await page.waitForSelector('.hud');
 assert.ok(await page.evaluate(() => navigator.userActivation.hasBeenActive), 'gesture');
 await shot('01-home');
@@ -31,7 +31,7 @@ await page.waitForTimeout(300); await shot('04-bench-built');
 const rejected = await page.evaluate(() => { const G = __rigsmith; const it = G.giveItem('cpu:r5-7600'); return G.install('cpu', it.uid); });
 assert.equal(rejected, false, 'AM5 CPU rejected on AM4 board');
 // power on
-await click('[data-act=power]'); await page.waitForSelector('.result.good', { timeout: 8000 }); await shot('05-boot'); await click('.sheet-card [data-act=close].btn');
+await click('[data-act=power]'); await page.waitForSelector('.mon'); await page.waitForTimeout(1200); await shot('05-boot'); await click('#mskip'); await page.waitForSelector('#mclose:not([hidden])', { timeout: 15000 }); await click('#mclose'); await page.waitForSelector('.mon', { state: 'detached' }); assert.ok(await page.evaluate(() => __rigsmith.get().build.powered), 'booted');
 // benchmark
 await click('[data-act=bench-run]'); await page.waitForSelector('.score', { timeout: 8000 }); await shot('06-bench'); await click('.sheet-card [data-act=close].btn');
 // deliver
@@ -45,11 +45,25 @@ await click('.slot[data-id=cmos]'); await page.waitForTimeout(200); // wrong fix
 assert.equal(await page.evaluate(() => __rigsmith.get().jobs.find(j => j.id === 9002).rep.wrong), 1);
 await click('.slot[data-id=psu]'); await page.waitForSelector('[data-act=usepart]'); await click('[data-act=usepart]'); await page.waitForSelector('.result.good'); await shot('08-fixed'); await click('.sheet-card [data-act=close].btn');
 assert.equal(await page.evaluate(() => __rigsmith.get().stats.repaired), 1);
+
+// v1.3: bank, black market, AI lab, contracts, BIOS, boot screen
+await page.evaluate(() => { const G = __rigsmith; G.get().money = 9000; G.get().xp = 3000; G.save(); });
+for (const [t, ok] of [['bank', '.bcard'], ['contracts', '.card'], ['ai', '.smith, .card'], ['black', '.part, .card']]) { await click('.tabs [data-v=more]'); await click(`[data-act=moretab][data-v=${t}]`); await page.waitForSelector(ok); await shot('10-' + t); }
+await click('[data-act=moretab][data-v=bank]'); await click('[data-act=cardapply][data-id=volt]'); await click('[data-act=loan][data-id=micro]'); await click('.sheet-card [data-act=yes]');
+const bk = await page.evaluate(() => { const b = __rigsmith.get().bank; return [b.cards.length, b.loans.length]; }); assert.deepEqual(bk, [1, 1], 'card + loan');
+await click('[data-act=repay][data-v=all]'); assert.equal(await page.evaluate(() => __rigsmith.get().bank.loans.length), 0, 'loan repaid');
+await click('.tabs [data-v=more]'); await click('[data-act=moretab][data-v=black]'); const mb0 = await money(); await click("[data-act=bmbuy]"); assert.ok(await money() < mb0, 'black market purchase');
+await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=build]'); await click('[data-act=biossheet]'); await page.waitForSelector('[data-bios=xmp]'); await page.locator('[data-bios=xmp]').check(); await click('.sheet-card [data-act=close].btn');
+assert.ok(await page.evaluate(() => __rigsmith.get().build.bios.xmp), 'xmp on');
+await click('[data-act=power]'); await page.waitForSelector('.mon'); await page.waitForTimeout(1500); await shot('11-boot'); await page.waitForSelector('#mclose:not([hidden])', { timeout: 15000 }); await shot('12-boot-end'); await click('#mclose'); await page.waitForSelector('.mon', { state: 'detached' });
+// mini-games render
+const mg = await page.evaluate(async () => { const m = await import('./js/minigames.js'); const out = []; for (const k of ['playCables', 'playPaste', 'playScrews', 'playDust']) { const p = m[k](); await new Promise(r => setTimeout(r, 150)); out.push(m.miniOpen()); m.cancelMini(); await p; } return out; });
+assert.deepEqual(mg, [true, true, true, true], 'mini-games open');
 // tabs render
 for (const [t, s] of [['more', 'inv'], ['more', 'up'], ['more', 'market'], ['more', 'stats'], ['more', 'settings']]) { await click(`.tabs [data-v=${t}]`); await click(`[data-act=moretab][data-v=${s}]`); await page.waitForTimeout(100); await shot('09-more-' + s); }
 // settings: currency + feed
 await click('[data-act=cur][data-v=BDT]'); await page.waitForFunction(() => document.querySelector('.money').innerText.includes('৳'));
-await click('[data-act=feed]'); await page.waitForTimeout(500);
+await click('[data-act=prices]'); await page.waitForTimeout(500); assert.ok(!(await page.locator('.sheet-card, #app').first().innerText()).toLowerCase().includes('github'), 'no github link in settings');
 // v1.2: zoomable workbench and tap-a-part details
 await page.evaluate(() => { const G = __rigsmith; G.get().money = 50000; for (const [slot, pid] of [['case', 'case:budget'], ['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600']]) { G.buy(pid); const it = G.get().inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid)) throw new Error('setup ' + pid); } });
 await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=build]'); await page.waitForSelector('#rigwrap');

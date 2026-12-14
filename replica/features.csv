@@ -36,3 +36,12 @@ Tap a part on the rig for details and actions,workbench,must,yes,yes,replace/rem
 One logo across icon and intro and top bar,brand,should,yes,yes,logo.js
 App-shell feel (no selection no bounce press states),ux,should,yes,yes,v1.2
 Button crawler test,quality,should,no,yes,test/audit.mjs
+Real-feel cable mini-game (shaped plugs dragged to sockets),Hardware,must,no,yes,v1.3
+Thermal paste mini-game with spreading under cooler,Hardware,must,no,yes,v1.3
+BIOS POST and OS install boot screen,Hardware,must,no,yes,v1.3
+Benchmark charts with axes legend and frame times,Hardware,should,no,yes,v1.3
+Bank cards credit score and loans,Economy,should,no,yes,v1.3
+Black market with heat and raids,Economy,should,no,yes,v1.3
+AI lab tokens per second and compute leasing,Hardware,should,no,yes,v1.3
+Certification contracts with streaks,Economy,could,no,yes,v1.3
+BIOS fan curve XMP ReBAR drivers,Hardware,could,no,yes,v1.3

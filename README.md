@@ -48,3 +48,6 @@ npm run prices       # run the DuckDuckGo updater locally (use --limit 5 --dry t
 ## Notes
 Part names are real product names used only to identify items and search prices. Art, code, text and sounds are original.
 Free to change: edit files under `www/`, push, and the APK rebuilds.
+
+## v1.3
+Hands-on mini-games (drag cables onto matching sockets, squeeze thermal paste, torque screws, blow out dust), a full monitor boot flow (BIOS POST, failure screens, OS setup, desktop), benchmark graphs, a bank with cards, credit score and loans, a black market with heat and raids, an AI lab (tokens per second, compute leasing, the Smith advisor), certification contracts, BIOS and driver tuning, and 223 parts. Run `node tools/make-icons.mjs` to regenerate the launcher icon and splash from `www/js/logo.js`.

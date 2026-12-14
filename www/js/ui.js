@@ -5,10 +5,13 @@ import { boot, benchmark, thermals, GAMES, rating } from './sim.js';
 import { renderRig } from './rig.js';
 import * as audio from './audio.js';
 import { playDust, playPaste, playScrews, playCables, cancelMini, miniOpen } from './minigames.js';
-import { refreshFeed, ddgRefresh, feedUrl } from './prices.js';
+import { refreshPrices } from './prices.js';
 import { introActive, skipIntro } from './intro.js';
 import { APP_VERSION } from './config.js';
 import { markSvg } from './logo.js';
+import { bootScreen, cancelBoot } from './boot.js';
+import { lineChart, barChart } from './charts.js';
+import { init as initScreens } from './screens.js';
 
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -73,7 +76,13 @@ G.hooks.toast = toast;
 const Z = { k: 1, x: 0, y: 0 }, MAXK = 4, ptrs = new Map();
 let gz = null, dirty = false, dragEnd = 0;
 const clampN = (n, a, b) => Math.min(b, Math.max(a, n));
-const gestureBusy = () => !!(gz && gz.moved && ptrs.size > 0);
+// Never rebuild the screen while a finger is down: the button under it would be replaced before the tap completes
+// and the tap would be lost. That was the cause of buttons that sometimes did nothing on phones.
+let pressDown = 0, lastPress = 0;
+document.addEventListener('pointerdown', () => { pressDown++; lastPress = Date.now(); }, true);
+const pressEnd = () => { pressDown = Math.max(0, pressDown - 1); if (!pressDown && dirty) setTimeout(() => { if (!pressDown && dirty) { dirty = false; render(); } }, 30); };
+document.addEventListener('pointerup', pressEnd, true); document.addEventListener('pointercancel', pressEnd, true);
+const gestureBusy = () => { if (pressDown > 0 && Date.now() - lastPress > 2500) pressDown = 0; return pressDown > 0; };
 function zoomControls() {
   return `<div class="zctl" role="group" aria-label="Zoom"><button data-act="zin" aria-label="Zoom in">+</button><button data-act="zout" aria-label="Zoom out">−</button><button data-act="zfit" aria-label="Fit to screen">${ico('fit')}</button></div><div class="zlab" id="zlab">${Math.round(Z.k * 100)}%</div>`;
 }
@@ -119,6 +128,7 @@ document.addEventListener('wheel', e => { const w = e.target.closest && e.target
 function go(patch) { navStack.push(snap()); if (navStack.length > 30) navStack.shift(); Object.assign(ui, patch); render(); }
 export function back() {
   if (introActive()) { skipIntro(); return true; }
+  if (cancelBoot()) return true;
   if (miniOpen()) { cancelMini(); return true; }
   if (sheet) { closeSheet(); return true; }
   if (navStack.length) { Object.assign(ui, navStack.pop()); render(); return true; }
@@ -216,7 +226,7 @@ function buildView() {
   }
   h += `<div class="rigwrap ${Z.k > 1.01 ? 'zoomed' : ''}" id="rigwrap"><div class="stage" id="stage">${renderRig(v, { powered: b.powered, dust: b.dust, rgbColor: b.look.rgb })}</div>${zoomControls()}</div><p class="hint">Tap any part to inspect it. Pinch or use + / − to zoom, drag to move.</p>`;
   h += `<div class="stats"><div><small>Draw</small><b>${draw} W</b></div><div><small>PSU</small><b class="${v.psu && v.psu.watts < draw ? 'bad' : ''}">${v.psu ? v.psu.watts + ' W' : '–'}</b></div><div><small>Temp °C</small><b class="${t.cpu > 90 || t.gpu > 90 ? 'bad' : ''}">${v.cpu ? t.cpu : '–'} / ${v.gpu ? t.gpu : '–'}</b></div><div><small>RAM</small><b>${totalRam(v) || '–'} GB</b></div><div><small>Style</small><b>${styleScore(v).toFixed(1)}</b></div></div>`;
-  h += `<div class="btns"><button class="btn primary" data-act="power">${b.powered ? '⟳ Restart' : '⏻ Power on'}</button><button class="btn" data-act="bench-run">Benchmark</button><button class="btn" data-act="finish">Tune &amp; finish</button><button class="btn" data-act="shopfor" data-v="${firstMissing(v)}">Buy parts</button></div>`;
+  h += `<div class="btns"><button class="btn primary" data-act="power">${b.powered ? '⟳ Restart' : '⏻ Power on'}</button><button class="btn" data-act="bench-run">Benchmark</button><button class="btn" data-act="biossheet">BIOS</button><button class="btn" data-act="finish">Tune &amp; finish</button><button class="btn" data-act="shopfor" data-v="${firstMissing(v)}">Buy parts</button></div>`;
   if (j && j.kind === 'build') h += `<button class="btn gold wide" data-act="deliver">Deliver to ${esc(j.client)}</button>`;
   return h + `<h3 class="sec">Parts</h3><div class="slots">${slotRows(b)}</div>`;
 }
@@ -267,8 +277,8 @@ function shopView() {
 
 // ---------- MORE ----------
 function moreView() {
-  const seg = [['inv', 'Inventory'], ['up', 'Workshop'], ['quests', 'Quests'], ['hall', 'Hall'], ['market', 'Market'], ['stats', 'Progress'], ['settings', 'Settings']];
-  return `<div class="seg scroll">${seg.map(([k, l]) => `<button data-act="moretab" data-v="${k}" class="${ui.more === k ? 'on' : ''}">${l}${k === 'quests' && G.questsDone() ? ' •' : ''}</button>`).join('')}</div>` + ({ inv: invView, up: upView, quests: questsView, hall: hallView, market: marketView, stats: statsView, settings: settingsView }[ui.more])();
+  const seg = [['inv', 'Inventory'], ['up', 'Workshop'], ['quests', 'Quests'], ['hall', 'Hall'], ['market', 'Market'], ['stats', 'Progress'], ['settings', 'Settings'], ...SC.tabs];
+  return `<div class="seg scroll">${seg.map(([k, l]) => `<button data-act="moretab" data-v="${k}" class="${ui.more === k ? 'on' : ''}">${l}${k === 'quests' && G.questsDone() ? ' •' : ''}</button>`).join('')}</div>` + ({ inv: invView, up: upView, quests: questsView, hall: hallView, market: marketView, stats: statsView, settings: settingsView, ...SC.views }[ui.more])();
 }
 function invView() {
   const S = G.get();
@@ -325,7 +335,7 @@ function settingsView() {
     <label class="field">Music track<select id="track">${audio.TRACK_LIST.map(t => `<option value="${t.id}" ${s.track === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>${toggle('Vibration', 'haptics', s.haptics, 'Haptic feedback on supported phones')}`)
     + card(`<h3>Display</h3><div class="row"><span>Currency</span><div class="seg tight"><button data-act="cur" data-v="USD" class="${s.cur === 'USD' ? 'on' : ''}">USD $</button><button data-act="cur" data-v="BDT" class="${s.cur === 'BDT' ? 'on' : ''}">BDT ৳</button></div></div><div class="row tg"><span>Accent colour</span><div class="swatches">${swatches}</div></div>${rangeRow('Interface size', 'scale', s.scale)}${toggle('Reduce motion', 'reduceMotion', s.reduceMotion, 'Fewer animations')}${toggle('Opening animation', 'intro', s.intro)}`)
     + card(`<h3>Gameplay</h3>${toggle('Ask before dangerous actions', 'confirm', s.confirm, 'Take apart, scrap, reset')}${toggle('Show hints', 'hints', s.hints, 'Getting-started checklist')}<button class="btn wide" data-act="howto">How to play</button>`)
-    + card(`<h3>Live prices</h3><p class="muted small">Source: ${esc(f.source)} · ${f.updated ? new Date(f.updated).toLocaleString() : 'never'}<br>1 USD = ${f.fx} BDT</p><p class="muted small">A GitHub workflow searches DuckDuckGo for every part price every two days and publishes it. The app downloads that file.</p><label class="field">Price feed URL<input id="feed" value="${esc(feedUrl())}" placeholder="https://raw.githubusercontent.com/you/repo/main/www/data/prices.json"></label><div class="btns"><button class="btn primary" data-act="feed">Refresh prices</button><button class="btn" data-act="ddg">Search DuckDuckGo now</button></div>`)
+    + card(`<h3>Market prices</h3><p class="muted small">Part prices follow the real market and move a little every game day. They update by themselves; you can also update them now.</p><div class="row"><span class="muted small">Last update: ${f.updated ? new Date(f.updated).toLocaleDateString() : 'catalogue prices'}<br>1 USD = ${f.fx} BDT</span><button class="btn primary" data-act="prices">Update prices</button></div>`)
     + card(`<h3>Save data</h3><div class="btns"><button class="btn" data-act="export">Export</button><button class="btn" data-act="import">Import</button><button class="btn danger" data-act="reset">Reset game</button></div>`)
     + card(`<h3>About</h3><p class="muted small">Rigsmith ${APP_VERSION}. An original PC building and repair game. No ads. No purchases. Works offline.</p>`);
 }
@@ -413,22 +423,16 @@ function infoSheet(pid) {
   const hist = []; for (let i = 14; i >= 0; i--) hist.push(G.priceUSD(pid, Math.max(0, d - i)));
   openSheet(p.name, () => `<div class="row"><div><h3>${esc(G.fmt(G.priceUSD(pid)))}</h3><small class="muted">15-day price trend</small></div>${spark(hist, 120, 34)}</div>${cmp}<table class="fps">${rows.map(([k, x]) => `<tr><td>${esc(k)}</td><td>${esc(x)}</td></tr>`).join('')}</table><button class="btn primary wide" data-act="buy" data-id="${pid}">Buy</button>`);
 }
-function runBoot() {
-  const S = G.get(), v = G.view(), ex = G.benchExtra(), r = boot(v, ex); let n = 0; S.build.powered = false; audio.play('power');
-  const orig = r.steps.findIndex(s => !s.ok); if (orig >= 0) r.steps.length = orig + 1; const total = r.steps.length;
-  openSheet('Power on', () => {
-    const done = n >= total;
-    return `<ul class="post">${r.steps.slice(0, n).map(s => `<li class="${s.ok ? 'ok' : 'no'}">${ico(s.ok ? 'check' : 'x')}${esc(s.label)}</li>`).join('')}</ul>` +
-      (done ? (r.ok ? `<div class="result good"><h3>Booted</h3><p>Everything checks out. Run a benchmark to see what it can do.</p></div>` : `<div class="result bad"><h3>${esc(r.failure.title)}</h3><p>${esc(r.failure.hint)}</p></div>`) + '<button class="btn primary wide" data-act="close">OK</button>' : '<p class="muted">Running self-test…</p>');
-  });
-  const iv = setInterval(() => {
-    if (!sheet) return clearInterval(iv);
-    const st = r.steps[n]; n++; G.sfx(st && st.ok ? 'post' : 'err');
-    if (n >= total) { n = total; clearInterval(iv); S.build.powered = r.ok; if (r.ok) { G.noteBoot(); G.sfx('success'); } else G.sfx('crash'); G.save(); }
-    paintSheet(); render();
-  }, 320);
+async function runBoot() {
+  const S = G.get(), v = G.view(), ex = G.benchExtra(), r = boot(v, ex); S.build.powered = false; audio.play('power'); G.save(false);
+  const install = r.ok && S.build.osOk !== v.os.id;
+  const speed = v.drives.length ? Math.max(...v.drives.map(d => d.speed)) : 100;
+  await bootScreen({ v, r, install, speed });
+  S.build.powered = r.ok;
+  if (r.ok) { S.build.osOk = v.os.id; G.noteBoot(); G.sfx('success'); } else G.sfx('crash');
+  G.save(); render();
 }
-const chart = (a, b) => { const w = 300, h = 90, mx = 105; const pts = arr => arr.map((x, i) => `${(i / 24) * w},${h - (x / mx) * h}`).join(' '); return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Temperature chart"><line x1="0" x2="${w}" y1="${h - (90 / mx) * h}" y2="${h - (90 / mx) * h}" class="limit"/><polyline points="${pts(a)}" class="c1"/><polyline points="${pts(b)}" class="c2"/></svg><div class="legend"><span class="c1">CPU ${a.length ? Math.round(a[a.length - 1]) : '–'}°</span><span class="c2">GPU ${b.length ? Math.round(b[b.length - 1]) : '–'}°</span></div>`; };
+const chart = (a, b) => lineChart([{ name: 'CPU', color: '#ffb020', data: a }, { name: 'GPU', color: '#5cc8ff', data: b }], { max: 110, unit: '°C', suffix: '°', limit: { v: 90, label: 'Throttle 90°' }, xTicks: ['0s', '', 'Test time'], title: 'Temperatures' });
 function runBench() {
   const S = G.get(), v = G.view(), ex = G.benchExtra(); const pre = boot(v, ex);
   if (!pre.ok) { G.toast(pre.failure.title + ': ' + pre.failure.hint, 'bad'); G.sfx('err'); return; }
@@ -440,7 +444,7 @@ function runBench() {
     p += 4; G.sfx('post'); const k = 1 - Math.exp(-p / 30);
     tc.push(Math.min(105, 28 + (target.cpu - 28) * k + Math.random() * 1.5)); tg.push(Math.min(105, 30 + (target.gpu - 30) * k + Math.random() * 1.5));
     if (p >= 100) {
-      clearInterval(iv); res = benchmark(v, ex); S.build.powered = res.outcome === 'stable'; lastBench = { res, v };
+      clearInterval(iv); res = benchmark(v, ex); res.hist = { tc: tc.slice(), tg: tg.slice() }; S.build.powered = res.outcome === 'stable'; lastBench = { res, v };
       if (res.outcome === 'stable') { S.stats.best = Math.max(S.stats.best, res.score); G.questEvent('bench', res.score); G.sfx('cash'); }
       else if (res.outcome === 'burnout') { G.sfx('pop'); S.stats.burned++; const slot = res.culprit; const uid = S.build[slot]; if (uid) { G.remove(slot, uid); S.inv = S.inv.filter(i => i.uid !== uid); } }
       else { G.sfx('crash'); S.stats.crashes++; }
@@ -455,7 +459,7 @@ function benchResult(r) {
     return `<div class="result bad"><h3>${m[0]}</h3><p>${m[1]}</p></div><button class="btn primary wide" data-act="close">OK</button>`;
   }
   const rows = GAMES.map(g => `<tr><td>${g.name}</td>${[1080, 1440, 2160].map(x => `<td class="${r.fps[g.id][x] >= 60 ? 'good' : r.fps[g.id][x] < 30 ? 'bad' : ''}">${r.fps[g.id][x]}</td>`).join('')}</tr>`).join('');
-  return `<div class="score"><small>Rigmark score</small><b>${r.score.toLocaleString()}</b><span>${rating(r.score)}</span></div><div class="stats"><div><small>CPU temp</small><b>${r.temps.cpu}°</b></div><div><small>GPU temp</small><b>${r.temps.gpu}°</b></div><div><small>Draw</small><b>${r.draw} W</b></div><div><small>Boot</small><b>${r.loadSec}s</b></div></div>${r.throttled ? '<p class="bad">Thermal throttling cost you performance.</p>' : ''}<table class="fps"><thead><tr><th>Game</th><th>1080p</th><th>1440p</th><th>4K</th></tr></thead><tbody>${rows}</tbody></table><div class="btns"><button class="btn" data-act="halls">Save to Hall</button><button class="btn primary" data-act="close">Done</button></div>`;
+  return `<div class="score"><small>Rigmark score</small><b>${r.score.toLocaleString()}</b><span>${rating(r.score)}</span></div><div class="stats"><div><small>CPU temp</small><b>${r.temps.cpu}°</b></div><div><small>GPU temp</small><b>${r.temps.gpu}°</b></div><div><small>Draw</small><b>${r.draw} W</b></div><div><small>Boot</small><b>${r.loadSec}s</b></div></div>${r.throttled ? '<p class="bad">Thermal throttling cost you performance.</p>' : ''}${r.hist ? '<h3 class="sec">Temperatures during the test</h3>' + lineChart([{ name: 'CPU', color: '#ffb020', data: r.hist.tc }, { name: 'GPU', color: '#5cc8ff', data: r.hist.tg }], { max: 110, unit: '°C', suffix: '°', limit: { v: 90, label: 'Throttle 90°' }, xTicks: ['Start', '', 'End'], title: 'Temperatures' }) : ''}<h3 class="sec">Average frame rate at 1440p</h3>${barChart(GAMES.map(g => ({ label: g.name, value: r.fps[g.id][1440], color: r.fps[g.id][1440] >= 60 ? 'var(--success)' : r.fps[g.id][1440] < 30 ? 'var(--danger)' : 'var(--accent)' })), { marker: 60, suffix: ' fps', title: 'Frame rate at 1440p' })}<h3 class="sec">Frame times</h3>${barChart(GAMES.map(g => ({ label: g.name, value: Math.round(1000 / Math.max(1, r.fps[g.id][1440]) * 10) / 10, color: 'var(--muted)' })), { suffix: ' ms', title: 'Frame time in milliseconds' })}<table class="fps"><thead><tr><th>Game</th><th>1080p</th><th>1440p</th><th>4K</th></tr></thead><tbody>${rows}</tbody></table><div class="btns"><button class="btn" data-act="halls">Save to Hall</button><button class="btn primary" data-act="close">Done</button></div>`;
 }
 function tuneSheet() {
   const S = G.get(), b = S.build;
@@ -518,7 +522,9 @@ function howto() {
 
 // ---------- events ----------
 const settingFlip = { sound: 1, music: 1, haptics: 1, reduceMotion: 1, intro: 1, confirm: 1, hints: 1 };
+const SC = initScreens({ card, chip, bar, esc, ico, openSheet, ask, closeSheet, render });
 const acts = {
+  ...SC.acts, bios_: SC.biosSheet, biossheet: () => SC.biosSheet(),
   close: () => closeSheet(), yes: () => { const f = pendingYes; closeSheet(); if (f) f(); },
   tab: e => go({ tab: e.v }), benchtab: e => go({ bench: e.v }), moretab: e => go({ more: e.v }), shopmode: e => go({ shop: e.v }),
   goquests: () => go({ tab: 'more', more: 'quests' }),
@@ -557,8 +563,7 @@ const acts = {
   accent: e => { G.get().settings.accent = e.v; applySettings(); G.save(); },
   toggle: e => { const s = G.get().settings; s[e.v] = !s[e.v]; applySettings(); G.save(); },
   howto: () => howto(),
-  feed: async () => { const u = document.getElementById('feed'); if (u) G.get().settings.feed = u.value.trim(); const r = await refreshFeed(); G.toast(r.ok ? `Prices updated from ${r.label} (${r.n} changed)` : 'Could not reach the price feed', r.ok ? 'good' : 'bad'); },
-  ddg: async () => { G.toast('Searching DuckDuckGo…'); const r = await ddgRefresh(ui.cat === 'os' ? 'gpu' : ui.cat, () => {}); G.toast(r.ok ? `Updated ${r.hit}/${r.total} prices` : r.reason, r.ok ? 'good' : 'warn'); },
+  prices: async e => { G.toast('Checking prices…'); const r = await refreshPrices((i, n, name) => { const t = document.querySelector('.toast:last-child'); if (t) t.textContent = `Searching ${i}/${n}: ${name}`; }); G.toast(r.msg, r.ok ? 'good' : 'warn'); },
   export: () => textSheet('Export save', `<p class="muted small">Copy this text and keep it safe.</p><textarea readonly rows="8" class="ta" id="exp">${esc(G.exportSave())}</textarea>`, '<button class="btn primary wide" data-act="copy">Copy</button>'),
   copy: async () => { const t = document.getElementById('exp'); try { await navigator.clipboard.writeText(t.value); G.toast('Copied', 'good'); } catch { t.select(); } },
   import: () => textSheet('Import save', '<p class="muted small">Paste a saved game. This replaces your current progress.</p><textarea rows="8" class="ta" id="imp"></textarea>', '<button class="btn primary wide" data-act="doimport">Import</button>'),
@@ -582,6 +587,8 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'sort') { ui.sort = t.value; render(); }
   if (t.id === 'fit') { ui.fit = t.checked; render(); }
+  if (t.id === 'cardpay') { G.get().bank.pay = t.checked; G.save(); }
+  if (t.dataset.bios) { SC.acts.bios({ k: t.dataset.bios, v: t.checked }); paintSheet(); }
   if (t.id === 'track') { G.get().settings.track = t.value; applySettings(); G.save(); }
   if (t.dataset && t.dataset.oc) { G.save(false); paintSheet(); render(); }
   if (t.dataset && t.dataset.set) { applySettings(); G.save(); }

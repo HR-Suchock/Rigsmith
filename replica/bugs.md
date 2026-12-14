@@ -10,3 +10,9 @@ Open: none S1/S2. To check: items listed at the bottom of test-plan.md.
 - B-103 S3: rig fans, OS and RGB could not be tapped, so those parts were only reachable from the list. Fix: fans, OS and RGB are tappable on the rig.
 - B-104 S3: page-like behaviour (text selection, overscroll, 300 ms tap delay, white native checkbox). Fix: app-shell CSS.
 - Crawler: 602 button presses across every screen, no console or page errors (`test/audit.mjs`).
+
+## v1.3 fixes
+- B-105 (S2) Gradle build failed with HTTP 429 from Maven Central on the shared runner. Fix: Google mirror init script, retries and 3 build attempts in the workflow.
+- B-106 (S2) Buttons sometimes did nothing: the screen was rebuilt while a finger was down, so the tap target vanished. Fix: repaint is deferred until the finger lifts.
+- B-107 (S3) Intro had a Play button after loading. Removed: it now starts itself and a tap skips.
+- B-108 (S3) Settings showed the repository feed URL. Removed: prices refresh inside the app (feed, bundled, on-device search).

@@ -186,6 +186,113 @@ O('mint', 'Linux Mint 22 (free)', 0, false);
 O('win-home', 'Windows 11 Home', 120, true);
 O('win-pro', 'Windows 11 Pro', 160, true);
 
+// ---- v1.3 catalogue expansion: more famous parts across every category
+C('r5-1600', 'AMD Ryzen 5 1600', 60, 'AM4', 6, 12, 65, 26, 28, { igpu: false });
+C('r5-2600', 'AMD Ryzen 5 2600', 65, 'AM4', 6, 12, 65, 30, 30, { igpu: false });
+C('r7-3700x', 'AMD Ryzen 7 3700X', 130, 'AM4', 8, 16, 65, 42, 46, { igpu: false });
+C('r9-5900x', 'AMD Ryzen 9 5900X', 220, 'AM4', 12, 24, 105, 58, 78, { igpu: false });
+C('r9-5950x', 'AMD Ryzen 9 5950X', 300, 'AM4', 16, 32, 105, 60, 92, { igpu: false });
+C('r5-5600g', 'AMD Ryzen 5 5600G', 110, 'AM4', 6, 12, 65, 48, 40);
+C('r5-8600g', 'AMD Ryzen 5 8600G', 200, 'AM5', 6, 12, 65, 58, 46);
+C('r7-7700x', 'AMD Ryzen 7 7700X', 260, 'AM5', 8, 16, 105, 74, 60);
+C('r9-7900x', 'AMD Ryzen 9 7900X', 340, 'AM5', 12, 24, 170, 76, 84);
+C('r9-7950x3d', 'AMD Ryzen 9 7950X3D', 560, 'AM5', 16, 32, 120, 90, 98);
+C('r7-9700x', 'AMD Ryzen 7 9700X', 310, 'AM5', 8, 16, 65, 76, 62);
+C('r9-9900x', 'AMD Ryzen 9 9900X', 390, 'AM5', 12, 24, 120, 78, 88);
+C('i5-12600k', 'Intel Core i5-12600K', 190, 'LGA1700', 10, 16, 150, 62, 62);
+C('i7-12700k', 'Intel Core i7-12700K', 250, 'LGA1700', 12, 20, 190, 68, 74);
+C('i9-12900k', 'Intel Core i9-12900K', 330, 'LGA1700', 16, 24, 241, 72, 86);
+C('i5-13400f', 'Intel Core i5-13400F', 170, 'LGA1700', 10, 16, 148, 60, 56, { igpu: false, locked: true });
+C('i7-13700k', 'Intel Core i7-13700K', 340, 'LGA1700', 16, 24, 253, 77, 86);
+C('i9-13900k', 'Intel Core i9-13900K', 480, 'LGA1700', 24, 32, 253, 84, 96);
+C('u5-225f', 'Intel Core Ultra 5 225F', 220, 'LGA1851', 10, 10, 121, 62, 54, { igpu: false, locked: true });
+C('u7-265kf', 'Intel Core Ultra 7 265KF', 370, 'LGA1851', 20, 20, 250, 82, 88, { igpu: false });
+
+M('x570', 'ASUS ROG Strix X570-E', 200, 'AM4', 'DDR4', 'ATX', 3, 8, 4, true);
+M('b550i', 'ASUS ROG Strix B550-I Gaming', 150, 'AM4', 'DDR4', 'ITX', 2, 4, 2, true);
+M('x470', 'MSI X470 Gaming Plus', 110, 'AM4', 'DDR4', 'ATX', 2, 6, 4, true);
+M('x670', 'Gigabyte X670 AORUS Elite', 260, 'AM5', 'DDR5', 'ATX', 3, 6, 4, true);
+M('b650m', 'ASRock B650M Pro RS', 130, 'AM5', 'DDR5', 'mATX', 2, 4, 4, true);
+M('h670', 'ASUS Prime H670-Plus', 150, 'LGA1700', 'DDR4', 'ATX', 2, 6, 4, false);
+M('z690', 'MSI MPG Z690 Edge', 210, 'LGA1700', 'DDR5', 'ATX', 3, 6, 4, true);
+M('b860', 'Gigabyte B860 Eagle', 190, 'LGA1851', 'DDR5', 'ATX', 2, 6, 4, false);
+
+R('d4-16-3600', 'Kingston Fury Beast 16GB (2x8) DDR4-3600', 38, 'DDR4', 16, 2, 3600);
+R('d4-32-3200', 'Crucial 32GB (2x16) DDR4-3200', 60, 'DDR4', 32, 2, 3200);
+R('d5-32-5600', 'Corsair Vengeance 32GB (2x16) DDR5-5600', 90, 'DDR5', 32, 2, 5600);
+R('d5-64-5600', 'Kingston Fury Beast 64GB (2x32) DDR5-5600', 170, 'DDR5', 64, 2, 5600);
+R('d5-32-8000', 'G.Skill Trident Z5 RGB 32GB DDR5-8000', 190, 'DDR5', 32, 2, 8000);
+R('d5-128-5600', 'Crucial 128GB (4x32) DDR5-5600', 360, 'DDR5', 128, 4, 5600);
+R('d4-128-3200', 'Corsair 128GB (4x32) DDR4-3200', 280, 'DDR4', 128, 4, 3200);
+
+G('gtx1050ti', 'NVIDIA GeForce GTX 1050 Ti 4GB', 90, 230, 75, 8, 4);
+G('gtx1060', 'NVIDIA GeForce GTX 1060 6GB', 110, 250, 120, 12, 6);
+G('rx580', 'AMD Radeon RX 580 8GB', 100, 240, 185, 11, 8);
+G('gtx1660s', 'NVIDIA GeForce GTX 1660 Super 6GB', 150, 230, 125, 18, 6);
+G('rx5700xt', 'AMD Radeon RX 5700 XT 8GB', 170, 270, 225, 24, 8);
+G('rtx2060', 'NVIDIA GeForce RTX 2060 6GB', 160, 230, 160, 22, 6);
+G('rtx2080ti', 'NVIDIA GeForce RTX 2080 Ti 11GB', 330, 285, 250, 38, 11);
+G('rtx3050', 'NVIDIA GeForce RTX 3050 8GB', 200, 240, 130, 20, 8);
+G('rtx3060ti', 'NVIDIA GeForce RTX 3060 Ti 8GB', 290, 242, 200, 38, 8);
+G('rtx3070', 'NVIDIA GeForce RTX 3070 8GB', 340, 242, 220, 44, 8);
+G('rtx3080', 'NVIDIA GeForce RTX 3080 10GB', 480, 285, 320, 56, 10);
+G('rtx3090', 'NVIDIA GeForce RTX 3090 24GB', 800, 313, 350, 68, 24);
+G('rx6800xt', 'AMD Radeon RX 6800 XT 16GB', 420, 267, 300, 58, 16);
+G('rx6900xt', 'AMD Radeon RX 6900 XT 16GB', 520, 267, 300, 64, 16);
+G('rtx4070', 'NVIDIA GeForce RTX 4070 12GB', 530, 244, 200, 52, 12);
+G('rtx4070tis', 'NVIDIA GeForce RTX 4070 Ti Super 16GB', 800, 285, 285, 70, 16);
+G('rx7700xt', 'AMD Radeon RX 7700 XT 12GB', 420, 280, 245, 46, 12);
+G('rx7900gre', 'AMD Radeon RX 7900 GRE 16GB', 550, 287, 260, 64, 16);
+G('arc-b580', 'Intel Arc B580 12GB', 250, 272, 190, 36, 12);
+G('arc-a770', 'Intel Arc A770 16GB', 280, 290, 225, 34, 16);
+G('rtx-a6000', 'NVIDIA RTX 6000 Ada Workstation 48GB', 6800, 267, 300, 96, 48);
+
+U('500b', 'EVGA 500 W1 500W', 35, 500, 'Bronze');
+U('600b', 'Cooler Master MWE 600 Bronze', 55, 600, 'Bronze');
+U('700g', 'Corsair RM750e 750W Gold', 100, 750, 'Gold');
+U('1000g', 'MSI MAG A1000GL PCIE5 1000W', 160, 1000, 'Gold');
+U('1300t', 'Seasonic Prime TX-1300 Titanium', 380, 1300, 'Titanium');
+U('sfx750', 'Corsair SF750 Platinum SFX', 170, 750, 'Platinum', 'SFX');
+
+D('hdd8', 'Seagate IronWolf 8TB HDD', 170, 'HDD', 8000, 210);
+D('sata2', 'Samsung 870 EVO 2TB SATA', 120, 'SATA', 2000, 550);
+D('sata4', 'Crucial MX500 4TB SATA', 260, 'SATA', 4000, 550);
+D('nvme500g4', 'WD Blue SN580 500GB NVMe', 40, 'NVME', 500, 4000);
+D('nvme1g4', 'Samsung 990 Pro 1TB NVMe', 110, 'NVME', 1000, 7400);
+D('nvme2g4', 'Crucial T500 2TB NVMe', 150, 'NVME', 2000, 7200);
+D('nvme8', 'Sabrent Rocket 4 Plus 8TB NVMe', 900, 'NVME', 8000, 7100);
+D('nvme2g5b', 'Samsung 9100 Pro 2TB NVMe Gen5', 260, 'NVME', 2000, 14000);
+
+K('hyper212', 'Cooler Master Hyper 212 Black', 35, 'air', 150, 159, ALLSOCK, 27);
+K('ak620', 'DeepCool AK620', 65, 'air', 220, 160, ALLSOCK, 26);
+K('nhu12a', 'Noctua NH-U12A', 120, 'air', 200, 158, ALLSOCK, 20);
+K('aio120', 'Corsair H60 120 mm AIO', 60, 'aio', 170, 120, ALLSOCK, 30);
+K('kraken360', 'NZXT Kraken Elite 360', 280, 'aio', 400, 360, ALLSOCK, 31);
+K('aio420', 'Arctic Liquid Freezer III 420', 150, 'aio', 420, 420, ALLSOCK, 31);
+
+CS('mesh', 'Fractal Design Meshify 2', 150, ['mATX', 'ATX'], 491, 185, [240, 280, 360], 'ATX', 0.8, '#2b2f33', { fans: 5 });
+CS('north', 'Fractal Design North', 140, ['mATX', 'ATX'], 355, 170, [240, 280, 360], 'ATX', 0.85, '#3b2f27', { fans: 4 });
+CS('h5', 'NZXT H5 Flow', 95, ['mATX', 'ATX'], 365, 165, [240, 280], 'ATX', 0.85, '#d9dde1', { fans: 3 });
+CS('c70', 'Corsair 4000D Airflow', 105, ['mATX', 'ATX'], 360, 170, [240, 280, 360], 'ATX', 0.82, '#1b1d20', { fans: 3 });
+CS('a4', 'Lian Li A4-H2O', 140, ['ITX'], 322, 55, [240], 'SFX', 1.2, '#c7ccd1', { fans: 2 });
+CS('full', 'Corsair 7000D Airflow', 260, ['ITX', 'mATX', 'ATX'], 450, 190, [280, 360, 420], 'ATX', 0.75, '#1a1c20', { fans: 6 });
+
+F('nf-a14', 'Noctua NF-A14 PWM 140 mm', 28, 0.055, false, 19);
+F('lc120', 'Corsair LL120 RGB 120 mm', 28, 0.04, true, 25);
+F('kaze', 'Scythe Kaze Flex 120 mm', 11, 0.04, false, 23);
+F('sl-v2', 'Lian Li UNI FAN SL V2 140 mm', 34, 0.055, true, 23);
+
+N('ax210', 'Intel AX210 Wi-Fi 6E PCIe', 30, 'Wi-Fi 6E');
+N('eth25', 'TP-Link TX201 2.5G Ethernet', 25, 'Wi-Fi 6');
+
+L('lcd', 'Corsair iCUE Link Lighting Kit', 130, 3);
+T('mx6', 'Arctic MX-6 4g', 9, 0.95);
+T('liquid', 'Conductonaut Liquid Metal 1g', 14, 1);
+O('win-ent', 'Windows 11 Enterprise LTSC', 220, true);
+O('ubuntu', 'Ubuntu 24.04 LTS (free)', 0, false);
+O('fedora', 'Fedora Workstation (free)', 0, false);
+O('steamos', 'SteamOS (free)', 0, false);
+
 // post-hoc board features
 for (const id of ['mobo:b550m', 'mobo:b850m', 'mobo:x670e', 'mobo:z890i', 'mobo:x870e', 'mobo:z790', 'mobo:z790i', 'mobo:b650i', 'mobo:z890']) list.find(p => p.id === id).wifi = true;
 for (const p of list) if (p.cat === 'mobo' && !p.wifi) p.wifi = false;

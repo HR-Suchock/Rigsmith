@@ -1,0 +1,232 @@
+// Bank, black market, AI lab, certification contracts and BIOS tuning. All fictional gameplay systems.
+import * as G from './state.js';
+import { BY_ID, byCat } from './parts.js';
+import { benchmark, GAMES } from './sim.js';
+const S = () => G.get();
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+export function X() {
+  const s = S();
+  s.bank = { cards: [], loans: [], savings: 0, score: 620, tx: [], last: G.day(), pay: true, ...(s.bank || {}) };
+  s.bm = { heat: 0, last: G.day(), taken: {}, raids: 0, jobDay: -1, ...(s.bm || {}) };
+  s.ai = { nodes: [], ...(s.ai || {}) };
+  s.con = { gen: -1, list: [], streak: 0, done: 0, ...(s.con || {}) };
+  s.build.bios = { xmp: false, curve: 'balanced', rebar: false, drv: 0, bad: false, ...(s.build.bios || {}) };
+  return s;
+}
+const tx = (t, amt) => { const b = S().bank; b.tx.unshift({ t, amt, d: G.day() }); if (b.tx.length > 40) b.tx.length = 40; };
+
+// ------------------------------------------------------------------ bank
+export const CARDS = [
+  { id: 'debit', name: 'Spark Debit', limit: 0, fee: 0, cash: 0.005, score: 0, perk: '0.5% back on parts. Spends your own cash.' },
+  { id: 'volt', name: 'Volt Credit', limit: 600, fee: 0, cash: 0.01, score: 560, perk: '$600 limit, 1% back.' },
+  { id: 'titan', name: 'Titan Credit', limit: 3500, fee: 25, cash: 0.015, score: 650, perk: '$3,500 limit, 1.5% back.' },
+  { id: 'quantum', name: 'Quantum Black', limit: 15000, fee: 120, cash: 0.02, score: 740, perk: '$15,000 limit, 2% back, no late fee.' },
+];
+export const LOANS = [
+  { id: 'micro', name: 'Micro loan', amount: 300, rate: 0.02, days: 10, score: 0 },
+  { id: 'garage', name: 'Garage loan', amount: 1000, rate: 0.016, days: 20, score: 580 },
+  { id: 'shop', name: 'Workshop loan', amount: 4000, rate: 0.013, days: 30, score: 650 },
+  { id: 'expand', name: 'Expansion loan', amount: 15000, rate: 0.011, days: 60, score: 720 },
+  { id: 'venture', name: 'Venture loan', amount: 50000, rate: 0.009, days: 90, score: 780 },
+];
+export const last4 = (id) => String(1000 + (G.hash('card', id, S().day0 % 9973) % 9000));
+export const scoreBand = s => (s >= 780 ? 'Excellent' : s >= 700 ? 'Good' : s >= 620 ? 'Fair' : s >= 540 ? 'Poor' : 'Very poor');
+export const creditLimit = () => X().bank.cards.reduce((n, c) => n + (CARDS.find(k => k.id === c.id).limit || 0), 0);
+export const creditUsed = () => X().bank.cards.reduce((n, c) => n + (c.used || 0), 0);
+export const debt = () => X().bank.loans.reduce((n, l) => n + l.owed, 0) + creditUsed();
+export function applyCard(id) {
+  const b = X().bank, c = CARDS.find(k => k.id === id); if (!c || b.cards.some(k => k.id === id)) return false;
+  if (b.score < c.score) return G.fail(`Declined. You need a credit score of ${c.score}.`);
+  if (c.fee && !G.spend(c.fee, true)) return G.fail('You cannot afford the card fee');
+  b.cards.push({ id, used: 0, n: last4(id) }); tx(`${c.name} issued`, -c.fee); G.sfx('cash'); G.toast(`${c.name} approved`, 'good'); G.save(); return true;
+}
+export function charge(n) { // called when cash is short
+  const b = X().bank; if (!b.pay) return false;
+  for (const c of b.cards) { const def = CARDS.find(k => k.id === c.id); if (!def.limit) continue; if (c.used + n <= def.limit) { c.used += n; tx('Card purchase', -n); return true; } }
+  return false;
+}
+export function cashback(n) { const b = X().bank; const best = Math.max(0, ...b.cards.map(c => CARDS.find(k => k.id === c.id).cash)); if (best > 0 && n >= 20) { S().money += n * best; } }
+export function payCard(id, amt) {
+  const c = X().bank.cards.find(k => k.id === id); if (!c) return false; amt = Math.min(Math.round(amt), Math.ceil(c.used)); if (amt <= 0) return false;
+  if (!G.spend(amt, true)) return G.fail('Not enough cash'); c.used = Math.max(0, c.used - amt); tx('Card payment', -amt); if (c.used === 0) X().bank.score = clamp(X().bank.score + 4, 300, 850); G.sfx('buy'); G.save(); return true;
+}
+export function takeLoan(id) {
+  const b = X().bank, d = LOANS.find(l => l.id === id); if (b.loans.length >= 2) return G.fail('Two open loans is the limit');
+  if (b.score < d.score) return G.fail(`Declined. You need a credit score of ${d.score}.`);
+  const dayN = G.day(); b.loans.push({ id, name: d.name, principal: d.amount, owed: d.amount, rate: d.rate, due: dayN + d.days, late: false });
+  S().money += d.amount; tx(d.name, d.amount); G.sfx('cash'); G.toast(`${d.name} paid out`, 'good'); G.save(); return true;
+}
+export function repayLoan(i, amt) {
+  const b = X().bank, l = b.loans[i]; if (!l) return false; amt = Math.min(Math.ceil(l.owed), Math.round(amt)); if (amt <= 0) return false;
+  if (!G.spend(amt, true)) return G.fail('Not enough cash'); l.owed -= amt; tx(l.name + ' repayment', -amt);
+  if (l.owed < 0.5) { b.loans.splice(i, 1); b.score = clamp(b.score + (l.late ? 6 : 20), 300, 850); G.toast('Loan paid off', 'good'); G.sfx('level'); } else G.sfx('buy'); G.save(); return true;
+}
+export function save(amt) { const b = X().bank; amt = Math.round(amt); if (amt > 0) { if (!G.spend(amt, true)) return G.fail('Not enough cash'); b.savings += amt; tx('Deposit', -amt); } else if (amt < 0) { amt = Math.min(-amt, b.savings); b.savings -= amt; S().money += amt; tx('Withdrawal', amt); } G.save(); return true; }
+function bankDay() {
+  const b = X().bank, d = G.day();
+  b.savings *= 1.003;
+  for (const c of b.cards) c.used *= 1 + 0.015;
+  for (const l of [...b.loans]) {
+    l.owed *= 1 + l.rate;
+    if (d > l.due) {
+      if (!l.late) { l.late = true; const fee = Math.round(l.principal * 0.08); l.owed += fee; b.score = clamp(b.score - 40, 300, 850); G.toast(`${l.name} is overdue. Late fee ${G.fmt0(fee)}`, 'bad'); }
+      l.owed *= 1.01;
+      if (d - l.due > 6 && !l.seized) { l.seized = true; const cut = Math.round(S().money * 0.4); S().money -= cut; l.owed = Math.max(0, l.owed - cut); const s = S(); const cand = s.inv.filter(i => !G.isInstalled(i.uid)); if (cand.length) { const it = cand[G.hash('seize', d) % cand.length]; s.inv = s.inv.filter(i => i !== it); G.toast(`Collections took ${G.fmt0(cut)} and a ${BY_ID[it.pid].name}`, 'bad'); } else G.toast(`Collections took ${G.fmt0(cut)}`, 'bad'); l.due = d + 10; l.late = false; b.score = clamp(b.score - 30, 300, 850); }
+    }
+  }
+  if (b.cards.some(c => c.used > 0) && d % 7 === 0) { const used = creditUsed(), lim = creditLimit() || 1; b.score = clamp(b.score + (used / lim > 0.8 ? -6 : used / lim < 0.3 ? 2 : 0), 300, 850); }
+}
+// ------------------------------------------------------------------ black market
+export const BM_MIN_LEVEL = 4;
+export const heat = () => X().bm.heat;
+const BMKIND = {
+  grey: { f: 0.66, tag: 'Grey import', risk: 'Low risk' },
+  stolen: { f: 0.42, tag: 'Hot goods', risk: 'Police interest' },
+  fake: { f: 0.38, tag: 'Relabelled', risk: 'Too good to be true' },
+  sample: { f: 0.34, tag: 'Engineering sample', risk: 'Unstable silicon' },
+};
+export function bmListings(d = G.day()) {
+  const r = G.rnd(G.hash('bm', Math.floor(d / 2))); const cats = ['cpu', 'gpu', 'gpu', 'ram', 'drive', 'mobo', 'psu', 'cooler']; const lv = G.maxTier();
+  const out = [];
+  for (let i = 0; i < 8; i++) {
+    const cat = cats[Math.floor(r() * cats.length)], pool = byCat(cat).filter(p => p.price > 40); const p = pool[Math.floor(r() * pool.length)]; if (!p) continue;
+    const q = r(); const kind = q < 0.4 ? 'grey' : q < 0.65 ? 'stolen' : q < 0.85 ? 'fake' : 'sample';
+    out.push({ id: `${Math.floor(d / 2)}-${i}`, pid: p.id, kind, price: Math.max(8, Math.round(G.baseUSD(p.id) * BMKIND[kind].f)) });
+  }
+  return out.filter(o => !X().bm.taken[o.id]);
+}
+export const bmInfo = k => BMKIND[k];
+export function buyBM(id) {
+  const s = X(), o = bmListings().find(x => x.id === id); if (!o) return false;
+  if (G.level() < BM_MIN_LEVEL) return G.fail(`Reach level ${BM_MIN_LEVEL} to get invited`);
+  if (s.inv.length >= G.rackCap()) return G.fail('Storage rack is full');
+  if (!G.spend(o.price)) return G.fail('Not enough cash');
+  s.bm.taken[o.id] = true; const r = G.rnd(G.hash('bmb', id, s.uidN)); let msg = '', kind = 'info';
+  if (o.kind === 'grey') { G.giveItem(o.pid, 70 + Math.floor(r() * 26)); msg = 'Delivered. Looks fine.'; }
+  else if (o.kind === 'stolen') { if (r() < 0.14) { s.bm.heat += 10; msg = 'It was a sting. The seller vanished with your cash.'; kind = 'bad'; } else { const it = G.giveItem(o.pid, 85 + Math.floor(r() * 16)); it.hot = true; s.bm.heat = Math.min(100, s.bm.heat + 12); msg = 'Handed over in a car park. Keep your head down.'; } }
+  else if (o.kind === 'fake') { const dead = r() < 0.55; G.giveItem(o.pid, dead ? 40 : 50 + Math.floor(r() * 25), dead); msg = dead ? 'The label lied. This one is dead.' : 'It works, barely. Worn out.'; kind = dead ? 'bad' : 'warn'; }
+  else { const dead = r() < 0.25; G.giveItem(o.pid, 60 + Math.floor(r() * 30), dead); msg = dead ? 'The sample never worked.' : 'An engineering sample. Runs, but who knows.'; kind = dead ? 'bad' : 'info'; }
+  s.stats.bought++; G.toast(msg, kind); G.sfx(kind === 'bad' ? 'err' : 'buy'); G.save(); return true;
+}
+export function fence(uid) {
+  const s = X(), it = G.invItem(uid); if (!it || G.isInstalled(uid)) return false;
+  const v = Math.round(G.sellUSD(it) * 1.25); s.inv = s.inv.filter(i => i !== it); s.money += v; s.stats.earned += v; s.bm.heat = Math.min(100, s.bm.heat + 5); G.toast(`Fence paid ${G.fmt(v)}, no questions`, 'good'); G.sfx('cash'); G.save(); return true;
+}
+export function launder(uid) {
+  const it = G.invItem(uid); if (!it || !it.hot) return false; const fee = Math.round(G.sellUSD(it) * 0.15 + 5); if (!G.spend(fee)) return G.fail('Not enough cash'); delete it.hot; G.toast('Serial numbers cleaned', 'good'); G.save(); return true;
+}
+export function nightJob() {
+  const s = X(), d = G.day(); if (s.bm.jobDay === d) return G.fail('Nothing new until the next game day'); s.bm.jobDay = d;
+  const r = G.rnd(G.hash('job', d, s.uidN)), pay = Math.round((120 + r() * 380) * (1 + G.level() * 0.12));
+  if (r() < 0.3) { const fine = Math.round(pay * 0.6); s.money = Math.max(0, s.money - fine); s.bm.heat = Math.min(100, s.bm.heat + 15); G.toast(`The job went wrong. ${G.fmt0(fine)} in fines`, 'bad'); G.sfx('err'); }
+  else { G.earn(pay, 20); s.bm.heat = Math.min(100, s.bm.heat + 8); G.toast(`Cash-in-hand job paid ${G.fmt0(pay)}`, 'good'); G.sfx('cash'); }
+  G.save();
+}
+function bmDay() {
+  const b = X().bm; b.heat = Math.max(0, b.heat - 4);
+  if (b.heat >= 60 && G.rnd(G.hash('raid', G.day()))() < b.heat / 160) {
+    const s = S(), fine = Math.max(100, Math.round(s.money * 0.15)); s.money = Math.max(0, s.money - fine);
+    const hot = s.inv.filter(i => i.hot && !G.isInstalled(i.uid)); s.inv = s.inv.filter(i => !hot.includes(i)); b.heat = 20; b.raids++; G.addRep(-5);
+    G.toast(`Raid! Fined ${G.fmt0(fine)}${hot.length ? ` and ${hot.length} hot part(s) seized` : ''}`, 'bad'); G.sfx('crash');
+  }
+}
+// ------------------------------------------------------------------ AI lab
+export const MODELS = [
+  { id: '3b', name: 'Tiny 3B', b: 3, vram: 3, ram: 4 }, { id: '7b', name: 'Chat 7B', b: 7, vram: 5.5, ram: 8 }, { id: '13b', name: 'Chat 13B', b: 13, vram: 9.5, ram: 16 },
+  { id: '34b', name: 'Coder 34B', b: 34, vram: 21, ram: 32 }, { id: '70b', name: 'Giant 70B', b: 70, vram: 42, ram: 64 },
+];
+export function tokensPerSec(v, m) {
+  const gb = v.ram.reduce((n, r) => n + r.gb, 0), cpu = v.cpu;
+  if (!cpu) return { tps: 0, mode: 'No CPU' };
+  if (gb < m.ram * 0.5) return { tps: 0, mode: 'Out of memory' };
+  const scale = Math.pow(7 / m.b, 0.85);
+  if (v.gpu && v.gpu.vram >= m.vram) return { tps: Math.round(v.gpu.perf * 4.2 * scale * 10) / 10, mode: 'GPU' };
+  if (v.gpu && v.gpu.vram >= m.vram * 0.4) return { tps: Math.max(0.4, Math.round((cpu.mt * 0.16 + v.gpu.perf * 0.5) * scale * 10) / 10), mode: 'Split to CPU' };
+  return { tps: Math.max(0.3, Math.round(cpu.mt * 0.16 * scale * 10) / 10), mode: 'CPU only' };
+}
+export const aiDemand = (d = G.day()) => 0.7 + ((G.hash('ai', Math.floor(d / 3)) % 1000) / 1000) * 0.9;
+export const nodeCap = () => Math.min(4, 1 + Math.floor(G.level() / 5));
+export const nodeIncome = n => Math.max(0, n.tps * 0.05 * aiDemand() - n.draw * 0.003);
+export const aiIncome = () => X().ai.nodes.reduce((n, k) => n + nodeIncome(k), 0);
+export function startNode() {
+  const s = X(); if (s.ai.nodes.length >= nodeCap()) return G.fail('No free rack space. Reach a higher level.');
+  const v = G.view(), bm = benchmark(v, G.benchExtra()); if (!bm.ok || bm.outcome !== 'stable' || !v.gpu) return G.fail('You need a stable PC with a graphics card');
+  const t = tokensPerSec(v, MODELS[1]); if (t.mode !== 'GPU') return G.fail('The 7B model must fit in graphics memory');
+  s.ai.nodes.push({ name: `${v.gpu.name.replace(/^(NVIDIA GeForce |AMD Radeon |Intel )/, '')} node`, tps: t.tps, draw: bm.draw }); G.consumeBuild(); G.sfx('level'); G.toast('Rig is now leasing AI compute', 'good'); G.save(); return true;
+}
+export function stopNode(i) { S().ai.nodes.splice(i, 1); G.save(); }
+/** "Smith", the in-game advisor. Rule based, runs on the device. */
+export function advise(kind, budget = 800) {
+  const v = G.view(), out = [];
+  if (!v.cpu && !v.gpu && !v.mobo) return ['Your bench is empty. Start with a motherboard, then a CPU.'];
+  const bm = benchmark(v, G.benchExtra());
+  if (!bm.ok) { out.push(`It will not boot yet: ${bm.boot.failure.title}. ${bm.boot.failure.hint}`); return out; }
+  if (kind === 'review') {
+    out.push(`Score ${bm.score.toLocaleString()}. CPU ${bm.cpuPerf.toFixed(0)}, graphics ${bm.gpuPerf.toFixed(0)}.`);
+    if (bm.gpuPerf < bm.cpuPerf * 0.55) out.push('The graphics card is the bottleneck. Spend on the GPU first.'); else if (bm.cpuPerf < bm.gpuPerf * 0.9) out.push('The CPU holds the GPU back in many games. A faster CPU would add frames.');
+    else out.push('CPU and GPU are well balanced.');
+    if (bm.draw > v.psu.watts * 0.8) out.push(`The ${v.psu.watts} W PSU is above 80% load. Get more headroom.`);
+    if (bm.temps.cpu > 85) out.push('The CPU runs hot. Re-apply thermal paste or fit a bigger cooler.'); if (bm.temps.gpu > 85) out.push('The GPU runs hot. Add case fans or tidy the cables.');
+    const gb = v.ram.reduce((n, r) => n + r.gb, 0); if (gb < 16) out.push('Under 16 GB of RAM limits modern games.');
+    if (!v.drives.some(d => d.kind !== 'HDD')) out.push('There is no SSD. It would make everything feel faster.');
+    const t = tokensPerSec(v, MODELS[1]); out.push(`Local AI: a 7B model runs at about ${t.tps} tokens/s (${t.mode}).`);
+  } else if (kind === 'upgrade') {
+    const gpus = byCat('gpu').filter(p => v.gpu && p.perf > v.gpu.perf && p.len <= (v.case ? v.case.maxGpu : 999) && G.baseUSD(p.id) <= budget).sort((a, b) => b.perf / G.baseUSD(b.id) - a.perf / G.baseUSD(a.id));
+    const cpus = byCat('cpu').filter(p => v.cpu && v.mobo && p.socket === v.mobo.socket && p.perf > v.cpu.perf && G.baseUSD(p.id) <= budget).sort((a, b) => b.perf / G.baseUSD(b.id) - a.perf / G.baseUSD(a.id));
+    const wantGpu = bm.gpuPerf <= bm.cpuPerf * 0.9;
+    if (wantGpu && gpus[0]) out.push(`Best value upgrade under ${G.fmt0(budget)}: ${gpus[0].name} for ${G.fmt0(G.priceUSD(gpus[0].id))}. About +${Math.round((gpus[0].perf / v.gpu.perf - 1) * 100)}% graphics.`);
+    else if (cpus[0]) out.push(`Best value upgrade under ${G.fmt0(budget)}: ${cpus[0].name} for ${G.fmt0(G.priceUSD(cpus[0].id))}. It fits your ${v.mobo.socket} board.`);
+    else out.push('Nothing in your budget beats what you have. Save up, or check the used market.');
+  } else if (kind === 'ai') {
+    for (const m of MODELS) { const t = tokensPerSec(v, m); out.push(`${m.name}: ${t.tps ? t.tps + ' tokens/s' : 'does not fit'} (${t.mode})`); }
+    out.push('More graphics memory matters most for AI. Bandwidth decides the speed.');
+  }
+  return out;
+}
+// ------------------------------------------------------------------ BIOS
+export const CURVES = { silent: { name: 'Silent', temp: 6, db: -6 }, balanced: { name: 'Balanced', temp: 0, db: 0 }, turbo: { name: 'Turbo', temp: -5, db: 7 } };
+export function noise(v) {
+  const b = X().build.bios, parts = [...v.fans.map(f => f.db || 25), v.cooler ? v.cooler.db || 28 : 0, v.gpu ? 20 + v.gpu.power / 12 : 0].filter(Boolean);
+  if (!parts.length) return 0; return Math.round(10 * Math.log10(parts.reduce((n, d) => n + Math.pow(10, d / 10), 0)) + CURVES[b.curve].db);
+}
+export function setBios(k, val) { const b = X().build.bios; b[k] = val; S().build.powered = false; G.save(); }
+export function updateDriver() {
+  const b = X().build.bios; if (b.drv >= 3 && !b.bad) return G.fail('Drivers are up to date');
+  if (b.bad) { b.bad = false; G.toast('Rolled back to the previous driver', 'good'); } else { b.drv++; b.bad = G.rnd(G.hash('drv', b.drv, S().uidN))() < 0.2; G.toast(b.bad ? 'New driver installed, but frame rates dropped. Roll it back.' : 'Driver updated', b.bad ? 'warn' : 'good'); }
+  S().build.powered = false; G.save(); return true;
+}
+export const biosExtra = () => { const b = X().build.bios; return { curveT: CURVES[b.curve].temp, fpsMul: (1 + b.drv * 0.02 - (b.bad ? 0.1 : 0)) * (b.rebar ? 1.03 : 1), ramMul: b.xmp ? 1.04 : 1 }; };
+// ------------------------------------------------------------------ certification contracts
+const bmCache = () => benchmark(G.view(), G.benchExtra());
+const POOL = [
+  l => { const g = GAMES[Math.floor(l.r() * GAMES.length)], res = [1080, 1440][Math.floor(l.r() * 2)], n = Math.round((40 + l.lv * 9) / 5) * 5; return { title: `Run ${g.name} at ${res}p at ${n}+ fps`, pay: 60 + n * 3, test: bm => bm.fps[g.id][res] >= n }; },
+  l => { const t = 90 - Math.round(l.r() * 18); return { title: `Keep CPU and GPU under ${t}°C`, pay: 90 + (90 - t) * 5, test: bm => bm.temps.cpu <= t && bm.temps.gpu <= t }; },
+  l => { const n = 36 + Math.round(l.r() * 8); return { title: `Build a quiet PC: ${n} dB or less`, pay: 120 + (45 - n) * 18, test: () => noise(G.view()) <= n }; },
+  l => { const n = 8 + Math.round(l.r() * l.lv * 3); return { title: `Local AI: 7B model at ${n}+ tokens/s`, pay: 100 + n * 8, test: () => tokensPerSec(G.view(), MODELS[1]).tps >= n }; },
+  l => { const w = 250 + Math.round(l.r() * 5) * 40, s = 1200 + l.lv * 450; return { title: `Efficient rig: under ${w} W with a score of ${s}+`, pay: 140 + s / 6, test: bm => bm.draw <= w && bm.score >= s }; },
+  l => { const gb = [16, 32, 64][Math.floor(l.r() * 3)]; return { title: `Workstation: ${gb} GB RAM and a fast SSD`, pay: 110 + gb * 6, test: () => { const v = G.view(); return v.ram.reduce((n, r) => n + r.gb, 0) >= gb && v.drives.some(d => d.speed >= 3000); } }; },
+];
+export function contracts() {
+  const c = X().con, g = Math.floor(G.day() / 3);
+  if (c.gen !== g) {
+    if (c.gen >= 0 && c.list.length && !c.list.some(k => k.claimed)) c.streak = 0;
+    const r = G.rnd(G.hash('con', g)), lv = G.level(); c.gen = g; c.list = [];
+    const used = new Set(); while (c.list.length < 4) { const i = Math.floor(r() * POOL.length); if (used.has(i)) continue; used.add(i); const d = POOL[i]({ r, lv }); c.list.push({ i, g, title: d.title, pay: Math.round(d.pay * (1 + lv * 0.08)), claimed: false, seed: [i, g] }); }
+  }
+  return c.list;
+}
+export function checkContract(idx) {
+  const c = X().con, k = contracts()[idx]; if (!k || k.claimed) return false;
+  const r = G.rnd(G.hash('con', k.g)), lv = G.level(), used = new Set(); let def = null, n = 0;
+  while (n < 4) { const i = Math.floor(r() * POOL.length); if (used.has(i)) continue; used.add(i); const d = POOL[i]({ r, lv }); if (i === k.i) def = d; n++; }
+  const bm = bmCache(); if (!bm.ok || bm.outcome !== 'stable') return G.fail('Your PC must boot and pass a stable benchmark first');
+  if (!def || !def.test(bm)) return G.fail('Not there yet. Your current build does not meet the brief.');
+  k.claimed = true; c.streak++; c.done++; const bonus = 1 + Math.min(0.5, (c.streak - 1) * 0.05), pay = Math.round(k.pay * bonus);
+  G.earn(pay, 35); G.toast(`Contract complete: ${G.fmt0(pay)}${c.streak > 1 ? ` (streak ×${c.streak})` : ''}`, 'good'); G.sfx('cash'); G.save(); return true;
+}
+// ------------------------------------------------------------------ daily tick
+export function tickDays() {
+  const b = X().bank, d = G.day(); let n = clamp(d - b.last, 0, 60);
+  for (let i = 0; i < n; i++) { bankDay(); bmDay(); }
+  b.last = d; if (n) G.save(false);
+}

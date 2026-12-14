@@ -21,7 +21,7 @@ const fresh = () => ({
   daily: { last: '', streak: 0 }, settings: { ...DEFAULT_SETTINGS },
   feed: { updated: null, fx: 120, items: {}, hist: {}, source: 'bundled' },
 });
-export const newBuild = () => ({ case: null, mobo: null, cpu: null, cooler: null, gpu: null, psu: null, ram: [], drives: [], fans: [], net: null, rgb: null, os: null, pasteQ: 0.85, tidy: 0, dust: 0, oc: { cpu: 0, gpu: 0 }, powered: false, look: { rgb: '#00e5ff' } });
+export const newBuild = () => ({ case: null, mobo: null, cpu: null, cooler: null, gpu: null, psu: null, ram: [], drives: [], fans: [], net: null, rgb: null, os: null, pasteQ: 0.85, tidy: 0, dust: 0, oc: { cpu: 0, gpu: 0 }, powered: false, look: { rgb: '#00e5ff' }, bios: { xmp: false, curve: 'balanced', rebar: false, drv: 0, bad: false }, osOk: null });
 
 export function load() {
   try { const raw = localStorage.getItem(KEY); S = raw ? { ...fresh(), ...JSON.parse(raw) } : fresh(); } catch { S = fresh(); }
@@ -92,7 +92,7 @@ export function buyDecor(id) { const d = DECOR.find(x => x.id === id); if (!d ||
 // ---------- money / xp / reputation ----------
 export function earn(n, xp = 0) { S.money += n; if (n > 0) { S.stats.earned += n; questEvent('earn', n); } addXp(Math.round(xp * (hasDecor('chair') ? 1.1 : 1))); }
 export function addXp(x) { const before = level(); S.xp += x; const after = level(); if (after > before) { toast(`Level ${after}! New customers and parts tiers unlocked`, 'good'); sfx('level'); } }
-export function spend(n) { if (S.money < n) return false; S.money -= n; S.stats.spent += n; return true; }
+export function spend(n, noCredit = false) { if (S.money >= n) { S.money -= n; S.stats.spent += n; return true; } if (!noCredit && hooks.charge && hooks.charge(n)) { S.stats.spent += n; toast('Paid by card', 'info'); return true; } return false; }
 export function addRep(n) { const b = Math.floor(S.rep / 20); S.rep = Math.max(0, Math.min(100, S.rep + n)); if (Math.floor(S.rep / 20) > b) toast(`Reputation: ${repName()}! VIP customers notice you`, 'good'); }
 
 // ---------- inventory ----------
@@ -107,6 +107,7 @@ export function buy(pid, qty = 1) {
   if (S.inv.length + qty > rackCap()) return fail('Storage rack is full. Sell parts or upgrade the rack.');
   if (!spend(price)) return fail('Not enough cash');
   for (let i = 0; i < qty; i++) giveItem(pid);
+  if (hooks.cashback) hooks.cashback(price);
   S.stats.bought += qty; questEvent('buy', qty); sfx('buy'); check(); save(); return true;
 }
 export function sell(uid) {
@@ -143,7 +144,8 @@ export function view(b = S.build) {
 export const viewOfIds = t => { const g = id => (id ? BY_ID[id] : null); return { case: g(t.case), mobo: g(t.mobo), cpu: g(t.cpu), cooler: g(t.cooler), gpu: g(t.gpu), psu: g(t.psu), ram: (t.ram || []).map(g), drives: (t.drives || []).map(g), fans: (t.fans || []).map(g), net: g(t.net), rgb: g(t.rgb), os: g(t.os) }; };
 export function benchExtra(b = S.build) {
   const lot = u => (u ? (hash('lot', u) % 1000) / 1000 : 0.5);
-  return { pasteQ: b.pasteQ, dust: b.dust, tidy: b.tidy, oc: b.oc, lotCpu: lot(b.cpu), lotGpu: lot(b.gpu) };
+  const bi = b.bios || {}, cv = { silent: 6, balanced: 0, turbo: -5 }[bi.curve] || 0;
+  return { pasteQ: b.pasteQ, dust: b.dust, tidy: b.tidy, oc: b.oc, lotCpu: lot(b.cpu), lotGpu: lot(b.gpu), curveT: cv, fpsMul: (1 + (bi.drv || 0) * 0.02 - (bi.bad ? 0.1 : 0)) * (bi.rebar ? 1.03 : 1), ramMul: bi.xmp ? 1.04 : 1 };
 }
 export function install(slot, uid) {
   const b = S.build, it = invItem(uid), part = partOf(it);
@@ -189,7 +191,7 @@ export function setTidy(q) { S.build.tidy = Math.max(0, Math.min(1, q)); S.build
 export function setRgb(hex) { S.build.look.rgb = hex; save(); }
 
 // ---------- sell a finished PC / mining ----------
-function consumeBuild() { const gone = new Set(buildUids()); S.inv = S.inv.filter(i => !gone.has(i.uid)); const look = S.build.look; S.build = newBuild(); S.build.look = look; }
+export function consumeBuild() { const gone = new Set(buildUids()); S.inv = S.inv.filter(i => !gone.has(i.uid)); const look = S.build.look; S.build = newBuild(); S.build.look = look; }
 export function pcValue(v, bm) {
   const parts = Object.values(v).flat().filter(Boolean);
   const base = parts.reduce((n, p) => n + baseUSD(p.id) * 0.8, 0);
@@ -451,7 +453,7 @@ export const TECHS = [
 export const techCost = i => Math.round(TECHS[i].base * Math.pow(1.35, S.techs[i]));
 export const techIncome = () => S.techs.reduce((n, c, i) => n + c * TECHS[i].rate, 0);
 export const mineIncome = () => S.miners.reduce((n, m) => n + minerIncome(m), 0);
-export const incomePerMin = () => techIncome() + mineIncome();
+export const incomePerMin = () => techIncome() + mineIncome() + (hooks.extraIncome ? hooks.extraIncome() : 0);
 export function hire(i) {
   if (level() < TECHS[i].lvl) return fail(`Reach level ${TECHS[i].lvl} first`);
   if (S.techs[i] >= 8) return fail('Team is full for this role');
@@ -509,7 +511,7 @@ export function applyFeed(f, source) {
 }
 
 // ---------- ui plumbing (set by ui.js) ----------
-export const hooks = { toast: () => {}, sfx: () => {} };
+export const hooks = { toast: () => {}, sfx: () => {}, charge: null, cashback: null, extraIncome: null };
 export function toast(m, k) { hooks.toast(m, k); }
 export function sfx(n) { hooks.sfx(n); }
 function fail(m) { toast(m, 'bad'); sfx('err'); return false; }
