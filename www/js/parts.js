@@ -293,13 +293,92 @@ O('ubuntu', 'Ubuntu 24.04 LTS (free)', 0, false);
 O('fedora', 'Fedora Workstation (free)', 0, false);
 O('steamos', 'SteamOS (free)', 0, false);
 
+// ---- v1.4 procedural catalogue: board-partner cards, memory kits, drives, PSUs, coolers, cases, fans, boards.
+// Deterministic, so ids never change between sessions. Every generated part follows the same compatibility rules as the hand-written ones.
+const hs = (...a) => { let h = 2166136261; for (const c of a.join('|')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0); };
+const pick = (arr, ...k) => arr[hs(...k) % arr.length];
+const base = list.slice();
+// 1) board-partner graphics cards
+const AIB = { NVIDIA: [['ASUS', 'TUF Gaming', 1.1], ['ASUS', 'ROG Strix', 1.18], ['MSI', 'Ventus', 1.04], ['MSI', 'Gaming X', 1.12], ['Gigabyte', 'Eagle', 1.03], ['Gigabyte', 'Gaming OC', 1.1], ['Zotac', 'Twin Edge', 1.02], ['Palit', 'Dual', 1.0], ['PNY', 'Verto', 1.01], ['Inno3D', 'iChill', 1.09]],
+  AMD: [['Sapphire', 'Pulse', 1.04], ['Sapphire', 'Nitro+', 1.14], ['PowerColor', 'Fighter', 1.01], ['PowerColor', 'Hellhound', 1.07], ['XFX', 'Speedster', 1.05], ['ASRock', 'Challenger', 1.02], ['ASUS', 'TUF Gaming', 1.1], ['MSI', 'Gaming X Trio', 1.12]],
+  Intel: [['ASRock', 'Challenger', 1.0], ['Sparkle', 'Titan', 1.04], ['Acer', 'Predator BiFrost', 1.08]] };
+for (const b of base.filter(p => p.cat === 'gpu' && p.price < 5000)) {
+  const vendor = b.name.startsWith('NVIDIA') ? 'NVIDIA' : b.name.startsWith('AMD') ? 'AMD' : 'Intel', short = b.name.replace(/^(NVIDIA GeForce |NVIDIA |AMD Radeon |Intel )/, ''), pool = AIB[vendor];
+  const n = b.price > 500 ? 6 : 5;
+  for (let i = 0; i < n; i++) { const [brand, line, pm] = pool[(hs(b.id) + i * 3) % pool.length]; const id = `${b.id.slice(4)}-${brand.toLowerCase()}-${line.toLowerCase().replace(/[^a-z0-9]+/g, '')}`; if (list.some(p => p.id === 'gpu:' + id)) continue;
+    const oc = pm >= 1.1; G(id, `${brand} ${line} ${vendor === 'NVIDIA' ? 'GeForce ' : vendor === 'AMD' ? 'Radeon ' : ''}${short}${oc ? ' OC' : ''}`, Math.round(b.price * pm), b.len + (pm > 1.05 ? 12 + (hs(id) % 20) : (hs(id) % 8) - 4), b.power + (oc ? 12 : 0), +(b.perf * (oc ? 1.03 : 1)).toFixed(1), b.vram); }
+}
+// 2) memory kits
+const RB = ['Corsair Vengeance', 'G.Skill Ripjaws', 'Kingston Fury Beast', 'TeamGroup T-Force Vulcan', 'Patriot Viper Steel', 'Crucial', 'ADATA XPG Lancer', 'Lexar Thor', 'Silicon Power Xpower', 'Mushkin Redline'];
+for (const [type, caps, speeds, per] of [['DDR4', [8, 16, 32, 64], [2666, 3000, 3200, 3600, 4000], 2.3], ['DDR5', [16, 32, 48, 64, 96], [4800, 5200, 5600, 6000, 6400, 7200, 8000], 3.7]])
+  for (const br of RB) for (const gb of caps) for (const mhz of speeds) { if (hs(br, type, gb, mhz) % 100 > 38) continue; const sticks = gb >= 64 ? 2 : gb === 8 ? 1 : 2; const dv = type === 'DDR4' ? 3200 : 5600; const price = Math.round(gb * per * (1 + (mhz - dv) / (dv * 1.6)) * (0.92 + (hs(br) % 17) / 100)); R(`${type.toLowerCase()}-${br.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${gb}-${mhz}`, `${br} ${gb}GB (${sticks}x${gb / sticks}) ${type}-${mhz}`, Math.max(12, price), type, gb, sticks, mhz); }
+// 3) storage
+const DB = ['Samsung', 'WD', 'Crucial', 'Kingston', 'Seagate', 'SK hynix', 'Sabrent', 'Corsair', 'Lexar', 'ADATA', 'Toshiba', 'SanDisk', 'Solidigm', 'Teamgroup'];
+const DM = { NVME: [['Gen3', 3200, 0.075], ['Gen4', 5000, 0.085], ['Gen4 Pro', 7200, 0.1], ['Gen5', 12000, 0.14]], SATA: [['SATA SSD', 540, 0.065]], HDD: [['7200rpm HDD', 190, 0.022]] };
+for (const br of DB) for (const [kind, models] of Object.entries(DM)) for (const [mn, spd, ppg] of models) for (const gb of (kind === 'HDD' ? [1000, 2000, 4000, 8000, 12000, 16000] : [250, 500, 1000, 2000, 4000])) { if (hs(br, kind, mn, gb) % 100 > 34) continue; if (br === 'Seagate' && kind !== 'HDD' && mn !== 'SATA SSD' && gb < 1000) continue; D(`${br.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${kind.toLowerCase()}-${mn.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${gb}`, `${br} ${kind === 'HDD' ? 'Barracuda' : kind === 'NVME' ? 'NVMe ' + mn : 'SATA'} ${gb >= 1000 ? gb / 1000 + 'TB' : gb + 'GB'}${kind === 'HDD' ? ' HDD' : ''}`, Math.max(14, Math.round((gb * ppg * (kind === 'HDD' ? 1 : 1) ) * 0.1 * (kind === 'HDD' ? 3.2 : 1) + (kind === 'HDD' ? 28 : 12))), kind, gb, spd); }
+// 4) power supplies
+const PB = ['Corsair', 'Seasonic', 'EVGA', 'MSI', 'be quiet!', 'Cooler Master', 'Thermaltake', 'NZXT', 'Antec', 'FSP', 'Gigabyte', 'ASUS', 'Super Flower', 'Fractal'];
+const EFF = [['Bronze', 1], ['Gold', 1.35], ['Platinum', 1.75], ['Titanium', 2.4]];
+for (const br of PB) for (const w of [450, 550, 650, 750, 850, 1000, 1200, 1500]) for (const [e, f] of EFF) { if (hs(br, w, e) % 100 > 17) continue; if (w < 650 && e === 'Titanium') continue; U(`${br.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${w}-${e.toLowerCase()}`, `${br} ${w}W 80+ ${e}`, Math.round(20 + w * 0.085 * f), w, e); }
+for (const br of ['Corsair', 'Cooler Master', 'Silverstone', 'Lian Li', 'NZXT']) for (const w of [550, 650, 750, 850, 1000]) U(`sfx-${br.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${w}`, `${br} SFX ${w}W 80+ Gold`, Math.round(60 + w * 0.13), w, 'Gold', 'SFX');
+// 5) coolers
+const KB = [['Noctua', 'NH-U'], ['DeepCool', 'AK'], ['Thermalright', 'Peerless'], ['be quiet!', 'Dark Rock'], ['Arctic', 'Freezer'], ['Cooler Master', 'Hyper'], ['Scythe', 'Fuma'], ['ID-Cooling', 'SE'], ['Phanteks', 'PH-TC']];
+KB.forEach(([br, ln], bi) => [[120, 150, 148, 28], [170, 190, 155, 26], [210, 230, 160, 25], [250, 270, 168, 24]].forEach(([tdp, rt, h, db], i) => K(`air-${br.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${i}`, `${br} ${ln}${[10, 12, 14, 15][i]} Air Cooler`, 22 + i * 28 + (bi % 3) * 6, 'air', rt, h, ALLSOCK, db)));
+for (const [br, ln] of [['Corsair', 'iCUE H'], ['NZXT', 'Kraken'], ['Arctic', 'Liquid Freezer'], ['MSI', 'MAG CoreLiquid'], ['Lian Li', 'Galahad'], ['DeepCool', 'LS'], ['Thermaltake', 'TH'], ['ASUS', 'ROG Ryujin'], ['Cooler Master', 'MasterLiquid'], ['be quiet!', 'Pure Loop']])
+  [120, 240, 280, 360, 420].forEach(r => K(`aio-${br.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${r}`, `${br} ${ln} ${r}mm AIO`, Math.round(40 + r * 0.5 + (hs(br) % 40)), 'aio', Math.round(120 + r * 0.95), r, ALLSOCK, 28 + (r > 300 ? 3 : 0)));
+// 6) cases
+const CB = ['NZXT', 'Corsair', 'Fractal Design', 'Lian Li', 'Phanteks', 'Cooler Master', 'Thermaltake', 'be quiet!', 'Antec', 'Montech', 'DeepCool', 'Hyte', 'SilverStone', 'Cougar'];
+const CM = [['Mini', ['ITX'], 330, 70, [240], 'SFX', 1.05, 60], ['Compact', ['ITX', 'mATX'], 340, 160, [240], 'ATX', 1.0, 80], ['Mid Tower', ['ITX', 'mATX', 'ATX'], 380, 170, [240, 280, 360], 'ATX', 0.9, 100], ['Airflow', ['ITX', 'mATX', 'ATX'], 400, 180, [240, 280, 360], 'ATX', 1.05, 110], ['Glass Showcase', ['ITX', 'mATX', 'ATX'], 410, 185, [280, 360], 'ATX', 0.8, 150], ['Full Tower', ['ITX', 'mATX', 'ATX'], 450, 190, [280, 360, 420], 'ATX', 0.85, 200]];
+for (const br of CB) for (const [mn, forms, gpu, cooler, rads, psu, air, price] of CM) { if (hs(br, mn) % 100 > 55) continue; const glass = /Glass|Mid/.test(mn); CS(`${br.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${mn.toLowerCase().replace(/[^a-z0-9]+/g, '')}`, `${br} ${mn}`, price + (hs(br) % 40), forms, gpu + (hs(br, mn) % 25), cooler, rads, psu, +(air + ((hs(br, mn, 'a') % 9) - 4) / 100).toFixed(2), pick(['#1b1d20', '#2b2f33', '#d9dde1', '#33404d', '#3b2f27'], br, mn), { fans: forms.length === 1 ? 2 : 3 + (hs(br, mn) % 3), glass }); }
+// 7) fans
+for (const [br, ln, pr] of [['Noctua', 'NF-A', 20], ['Arctic', 'P', 8], ['Corsair', 'iCUE SP', 18], ['Lian Li', 'UNI FAN', 28], ['be quiet!', 'Silent Wings', 22], ['Cooler Master', 'SickleFlow', 12], ['Thermaltake', 'Toughfan', 16], ['Phanteks', 'T30', 24], ['DeepCool', 'FC', 14], ['Scythe', 'Kaze Flex', 11]])
+  for (const [sz, bonus, db] of [[120, 0.04, 22], [140, 0.055, 20]]) for (const rgb of [false, true]) { if (hs(br, ln, sz, rgb) % 100 > 70) continue; F(`${br.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${ln.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${sz}${rgb ? '-rgb' : ''}`, `${br} ${ln} ${sz}mm${rgb ? ' RGB' : ''}`, Math.round(pr * (sz === 140 ? 1.3 : 1) * (rgb ? 1.4 : 1)), bonus + (br === 'Noctua' ? 0.01 : 0), rgb, db + (hs(br) % 5)); }
+// 8) motherboards
+const MB = [['ASUS', ['Prime', 'TUF Gaming', 'ROG Strix']], ['MSI', ['Pro', 'MAG', 'MPG']], ['Gigabyte', ['UD', 'Gaming X', 'AORUS Elite']], ['ASRock', ['Pro RS', 'Steel Legend', 'Taichi']]];
+const CHIP = [['A520', 'AM4', 'DDR4', 55, false], ['B450', 'AM4', 'DDR4', 65, true], ['B550', 'AM4', 'DDR4', 90, true], ['X570', 'AM4', 'DDR4', 160, true], ['A620', 'AM5', 'DDR5', 85, false], ['B650', 'AM5', 'DDR5', 130, true], ['X670E', 'AM5', 'DDR5', 250, true], ['X870E', 'AM5', 'DDR5', 330, true], ['H610', 'LGA1700', 'DDR4', 70, false], ['B660', 'LGA1700', 'DDR4', 100, false], ['B760', 'LGA1700', 'DDR5', 130, false], ['Z690', 'LGA1700', 'DDR5', 190, true], ['Z790', 'LGA1700', 'DDR5', 240, true], ['B860', 'LGA1851', 'DDR5', 170, false], ['Z890', 'LGA1851', 'DDR5', 280, true]];
+for (const [br, lines] of MB) for (const [ch, sock, mem, pr, oc] of CHIP) for (const form of ['mATX', 'ATX', 'ITX']) { if (hs(br, ch, form) % 100 > 28) continue; const ln = pick(lines, br, ch, form); if (form === 'ITX' && /A520|H610|A620/.test(ch)) continue; M(`${br.toLowerCase()}-${ch.toLowerCase()}-${form.toLowerCase()}`, `${br} ${ln} ${ch}${form === 'ITX' ? '-I' : form === 'mATX' ? 'M' : ''}`, Math.round(pr * (form === 'ITX' ? 1.25 : form === 'mATX' ? 0.92 : 1) * (1 + lines.indexOf(ln) * 0.14)), sock, mem, form, form === 'ITX' ? 2 : 2 + (pr > 150 ? 2 : 1), form === 'ITX' ? 2 : 4, form === 'ITX' ? 2 : 4, oc); }
+// 9) CPU variants
+for (const b of base.filter(p => p.cat === 'cpu' && /Ryzen|Core i/.test(p.name) && p.price > 100 && !/X3D|Ultra/.test(p.name))) { const id = b.id.slice(4) + '-box'; if (/ KF?$| F$|F$/.test(b.name)) continue; C(id, b.name + ' (tray)', Math.round(b.price * 0.93), b.socket, b.cores, b.threads, b.tdp, b.perf, b.mt, { igpu: b.igpu, locked: b.locked }); }
+
+// ---- Next-generation products. They are announced in the news first and go on sale at `launch` (a game day; 4 game days are one hour of play).
+// The black market can leak them before launch, at a discount and with a risk.
+const futStart = list.length; let launchDay = 5;
+const FUTURE = (fn, specs) => { for (const sp of specs) { const n0 = list.length; fn(...sp[0]); const p = list[n0]; launchDay += 3 + (hs("launch", p.id) % 6); p.launch = launchDay; p.ann = launchDay - 5; p.future = true; if (sp[1]) Object.assign(p, sp[1]); } };
+FUTURE(G, [
+  [['rtx6050', 'NVIDIA GeForce RTX 6050 10GB', 320, 235, 120, 46, 10]], [['rx9060', 'AMD Radeon RX 9060 XT 16GB', 380, 250, 160, 50, 16]],
+  [['rtx6060', 'NVIDIA GeForce RTX 6060 12GB', 450, 245, 150, 62, 12]], [['arc-c580', 'Intel Arc C580 16GB', 340, 270, 170, 44, 16]],
+  [['rtx6070', 'NVIDIA GeForce RTX 6070 16GB', 720, 280, 230, 82, 16]], [['rx9070', 'AMD Radeon RX 9070 XT 20GB', 700, 290, 280, 86, 20]],
+  [['rtx6080', 'NVIDIA GeForce RTX 6080 24GB', 1250, 320, 330, 112, 24]], [['rx9080', 'AMD Radeon RX 9080 XTX 32GB', 1400, 335, 360, 118, 32]],
+  [['rtx6090', 'NVIDIA GeForce RTX 6090 48GB', 2600, 365, 600, 145, 48]], [['rtx-pro-8000', 'NVIDIA RTX PRO 8000 96GB Workstation', 9500, 290, 400, 128, 96]],
+]);
+FUTURE(C, [
+  [['r5-10600x', 'AMD Ryzen 5 10600X', 260, 'AM5', 6, 12, 90, 80, 56]], [['u5-325k', 'Intel Core Ultra 5 325K', 280, 'LGA1851', 12, 12, 125, 78, 64, { igpu: true }]],
+  [['r7-10800x3d', 'AMD Ryzen 7 10800X3D', 520, 'AM5', 8, 16, 120, 112, 70]], [['u7-365k', 'Intel Core Ultra 7 365K', 420, 'LGA1851', 20, 20, 250, 92, 96]],
+  [['r9-10950x3d', 'AMD Ryzen 9 10950X3D', 720, 'AM5', 16, 32, 140, 118, 112]], [['u9-385k', 'Intel Core Ultra 9 385K', 640, 'LGA1851', 24, 24, 250, 104, 120]],
+]);
+FUTURE(D, [
+  [['gen5-4tb-x', 'Samsung 9200 Pro 4TB NVMe Gen5', 520, 'NVME', 4000, 14500]], [['gen6-2tb', 'Sabrent Rocket 6 2TB NVMe Gen6', 480, 'NVME', 2000, 22000]],
+  [['gen6-8tb', 'Crucial T800 8TB NVMe Gen6', 1300, 'NVME', 8000, 24000]],
+]);
+FUTURE(R, [
+  [['d5-64-9000', 'G.Skill Trident Z6 64GB (2x32) DDR5-9000', 420, 'DDR5', 64, 2, 9000]], [['d5-96-8400', 'Corsair Dominator Titanium 96GB (2x48) DDR5-8400', 520, 'DDR5', 96, 2, 8400]],
+  [['d5-128-8000', 'Kingston Fury Renegade 128GB (2x64) DDR5-8000', 800, 'DDR5', 128, 2, 8000]],
+]);
+FUTURE(U, [[['1600t', 'Seasonic Prime TX-1600 Titanium', 520, 1600, 'Titanium']], [['1200p-12v', 'Corsair HX1200i Shift 1200W Platinum', 320, 1200, 'Platinum']]]);
+FUTURE(K, [[['aio-elite-360', 'NZXT Kraken Elite 360 V2', 330, 'aio', 460, 360, ALLSOCK, 30]], [['air-noctua-nhd20', 'Noctua NH-D20 Chromax', 160, 'air', 270, 170, ALLSOCK, 23]]]);
+FUTURE(CS, [[['loft', 'Hyte Y80 Loft Showcase', 330, ['ITX', 'mATX', 'ATX'], 420, 190, [360, 420], 'ATX', 0.95, '#d9dde1', { fans: 4, glass: true }]]]);
+FUTURE(N, [[['be200', 'Intel BE200 Wi-Fi 7 PCIe', 45, 'Wi-Fi 7']]]);
+
 // post-hoc board features
 for (const id of ['mobo:b550m', 'mobo:b850m', 'mobo:x670e', 'mobo:z890i', 'mobo:x870e', 'mobo:z790', 'mobo:z790i', 'mobo:b650i', 'mobo:z890']) list.find(p => p.id === id).wifi = true;
 for (const p of list) if (p.cat === 'mobo' && !p.wifi) p.wifi = false;
 
 export const PARTS = list;
 export const BY_ID = Object.fromEntries(list.map(p => [p.id, p]));
-export const byCat = c => list.filter(p => p.cat === c);
+export let clock = () => Infinity; export const setClock = f => { clock = f; };
+export const released = p => !p.launch || p.launch <= clock();
+export const byCat = c => list.filter(p => p.cat === c && released(p));
+export const byCatAll = c => list.filter(p => p.cat === c);
 
 // Reference builds per tier: used to generate fair customer budgets and requirements.
 export const TIERS = [

@@ -6,7 +6,8 @@ const S = () => G.get();
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 export function X() {
   const s = S();
-  s.bank = { cards: [], loans: [], savings: 0, score: 620, tx: [], last: G.day(), pay: true, ...(s.bank || {}) };
+  s.bank = { cards: [], loans: [], savings: 0, score: 620, tx: [], last: G.day(), mode: 'cash', month: Math.floor(G.day() / 30), ...(s.bank || {}) }; if (s.bank.mode === undefined || typeof s.bank.mode !== 'string') s.bank.mode = 'cash';
+  for (const l of s.bank.loans) { if (l.months == null) { l.months = 3; l.rate = Math.min(l.rate, 0.04); l.paid = 0; l.missed = 0; } }
   s.bm = { heat: 0, last: G.day(), taken: {}, raids: 0, jobDay: -1, ...(s.bm || {}) };
   s.ai = { nodes: [], ...(s.ai || {}) };
   s.con = { gen: -1, list: [], streak: 0, done: 0, ...(s.con || {}) };
@@ -16,66 +17,95 @@ export function X() {
 const tx = (t, amt) => { const b = S().bank; b.tx.unshift({ t, amt, d: G.day() }); if (b.tx.length > 40) b.tx.length = 40; };
 
 // ------------------------------------------------------------------ bank
+// Time: one game day is 15 minutes of play. A bank month is 30 game days (7.5 hours of play).
+// Rates are monthly, so money grows slowly and debt is a real cost.
+export const MONTH = 30;
 export const CARDS = [
-  { id: 'debit', name: 'Spark Debit', limit: 0, fee: 0, cash: 0.005, score: 0, perk: '0.5% back on parts. Spends your own cash.' },
-  { id: 'volt', name: 'Volt Credit', limit: 600, fee: 0, cash: 0.01, score: 560, perk: '$600 limit, 1% back.' },
-  { id: 'titan', name: 'Titan Credit', limit: 3500, fee: 25, cash: 0.015, score: 650, perk: '$3,500 limit, 1.5% back.' },
-  { id: 'quantum', name: 'Quantum Black', limit: 15000, fee: 120, cash: 0.02, score: 740, perk: '$15,000 limit, 2% back, no late fee.' },
+  { id: 'debit', name: 'Spark Debit', limit: 0, mfee: 0, cash: 0.005, score: 0, apr: 0, perk: 'Spends your own cash. 0.5% back.' },
+  { id: 'volt', name: 'Volt Credit', limit: 600, mfee: 0, cash: 0.01, score: 560, apr: 0.028, perk: 'Limit $600. 1% back. 2.8% monthly interest on unpaid balance.' },
+  { id: 'titan', name: 'Titan Credit', limit: 3500, mfee: 2, cash: 0.015, score: 650, apr: 0.022, perk: 'Limit $3,500. 1.5% back. $2 monthly fee.' },
+  { id: 'quantum', name: 'Quantum Black', limit: 15000, mfee: 10, cash: 0.02, score: 740, apr: 0.016, perk: 'Limit $15,000. 2% back. $10 monthly fee.' },
 ];
 export const LOANS = [
-  { id: 'micro', name: 'Micro loan', amount: 300, rate: 0.02, days: 10, score: 0 },
-  { id: 'garage', name: 'Garage loan', amount: 1000, rate: 0.016, days: 20, score: 580 },
-  { id: 'shop', name: 'Workshop loan', amount: 4000, rate: 0.013, days: 30, score: 650 },
-  { id: 'expand', name: 'Expansion loan', amount: 15000, rate: 0.011, days: 60, score: 720 },
-  { id: 'venture', name: 'Venture loan', amount: 50000, rate: 0.009, days: 90, score: 780 },
+  { id: 'micro', name: 'Micro loan', amount: 300, rate: 0.04, months: 2, score: 0 },
+  { id: 'garage', name: 'Garage loan', amount: 1000, rate: 0.025, months: 3, score: 580 },
+  { id: 'shop', name: 'Workshop loan', amount: 4000, rate: 0.02, months: 6, score: 650 },
+  { id: 'expand', name: 'Expansion loan', amount: 15000, rate: 0.016, months: 9, score: 720 },
+  { id: 'venture', name: 'Venture loan', amount: 50000, rate: 0.012, months: 12, score: 780 },
 ];
+export const SAVINGS_RATE = 0.004, SAVINGS_CAP = 50000;
 export const last4 = (id) => String(1000 + (G.hash('card', id, S().day0 % 9973) % 9000));
 export const scoreBand = s => (s >= 780 ? 'Excellent' : s >= 700 ? 'Good' : s >= 620 ? 'Fair' : s >= 540 ? 'Poor' : 'Very poor');
 export const creditLimit = () => X().bank.cards.reduce((n, c) => n + (CARDS.find(k => k.id === c.id).limit || 0), 0);
 export const creditUsed = () => X().bank.cards.reduce((n, c) => n + (c.used || 0), 0);
 export const debt = () => X().bank.loans.reduce((n, l) => n + l.owed, 0) + creditUsed();
+export const nextStatement = () => MONTH - (G.day() % MONTH);
+export const loanInstallment = l => Math.round(l.principal / l.months + l.owed * l.rate);
 export function applyCard(id) {
   const b = X().bank, c = CARDS.find(k => k.id === id); if (!c || b.cards.some(k => k.id === id)) return false;
   if (b.score < c.score) return G.fail(`Declined. You need a credit score of ${c.score}.`);
-  if (c.fee && !G.spend(c.fee, true)) return G.fail('You cannot afford the card fee');
-  b.cards.push({ id, used: 0, n: last4(id) }); tx(`${c.name} issued`, -c.fee); G.sfx('cash'); G.toast(`${c.name} approved`, 'good'); G.save(); return true;
+  b.cards.push({ id, used: 0, n: last4(id) }); tx(`${c.name} issued`, 0); G.sfx('cash'); G.toast(`${c.name} approved. Choose how to pay in Bank.`, 'good'); G.save(); return true;
 }
-export function charge(n) { // called when cash is short
-  const b = X().bank; if (!b.pay) return false;
-  for (const c of b.cards) { const def = CARDS.find(k => k.id === c.id); if (!def.limit) continue; if (c.used + n <= def.limit) { c.used += n; tx('Card purchase', -n); return true; } }
+/** Used by G.spend. mode 'card' puts purchases on a credit card first; 'cash' only uses credit when cash runs short. */
+export function charge(n, short = true) {
+  const b = X().bank; if (!short && b.mode !== 'card') return false; if (short && b.mode === 'never') return false;
+  for (const c of b.cards) { const def = CARDS.find(k => k.id === c.id); if (!def.limit) continue; if (c.used + n <= def.limit) { c.used += n; c.fresh = n; tx('Card purchase', -n); b._cb = n; return true; } }
   return false;
 }
-export function cashback(n) { const b = X().bank; const best = Math.max(0, ...b.cards.map(c => CARDS.find(k => k.id === c.id).cash)); if (best > 0 && n >= 20) { S().money += n * best; } }
+export const preferCard = n => X().bank.mode === 'card' && charge(n, false);
+export function cashback(n) {
+  const b = X().bank; if (!b.cards.length || n < 20) return; let rate = 0;
+  if (b._cb) { b._cb = 0; const used = b.cards.filter(c => c.fresh).map(c => CARDS.find(k => k.id === c.id).cash); rate = used.length ? Math.max(...used) : 0; b.cards.forEach(c => (c.fresh = 0)); }
+  else if (b.mode === 'card' && b.cards.some(c => c.id === 'debit')) rate = 0.005;
+  if (rate > 0) { const v = Math.round(n * rate * 100) / 100; S().money += v; tx('Cashback', v); }
+}
 export function payCard(id, amt) {
-  const c = X().bank.cards.find(k => k.id === id); if (!c) return false; amt = Math.min(Math.round(amt), Math.ceil(c.used)); if (amt <= 0) return false;
-  if (!G.spend(amt, true)) return G.fail('Not enough cash'); c.used = Math.max(0, c.used - amt); tx('Card payment', -amt); if (c.used === 0) X().bank.score = clamp(X().bank.score + 4, 300, 850); G.sfx('buy'); G.save(); return true;
+  const c = X().bank.cards.find(k => k.id === id); if (!c) return false; amt = Math.min(Math.round(amt), Math.ceil(c.used)); if (amt <= 0) return G.fail('Enter an amount');
+  if (!G.spend(amt, true)) return G.fail('Not enough cash'); c.used = Math.max(0, c.used - amt); tx('Card payment', -amt); if (c.used < 0.5) { c.used = 0; X().bank.score = clamp(X().bank.score + 4, 300, 850); } G.sfx('buy'); G.toast('Card payment made', 'good'); G.save(); return true;
 }
 export function takeLoan(id) {
   const b = X().bank, d = LOANS.find(l => l.id === id); if (b.loans.length >= 2) return G.fail('Two open loans is the limit');
   if (b.score < d.score) return G.fail(`Declined. You need a credit score of ${d.score}.`);
-  const dayN = G.day(); b.loans.push({ id, name: d.name, principal: d.amount, owed: d.amount, rate: d.rate, due: dayN + d.days, late: false });
-  S().money += d.amount; tx(d.name, d.amount); G.sfx('cash'); G.toast(`${d.name} paid out`, 'good'); G.save(); return true;
+  b.loans.push({ id, name: d.name, principal: d.amount, owed: d.amount, rate: d.rate, months: d.months, paid: 0, missed: 0 });
+  S().money += d.amount; tx(d.name, d.amount); G.sfx('cash'); G.toast(`${d.name} paid out. First installment is due at the next statement.`, 'good'); G.save(); return true;
 }
 export function repayLoan(i, amt) {
-  const b = X().bank, l = b.loans[i]; if (!l) return false; amt = Math.min(Math.ceil(l.owed), Math.round(amt)); if (amt <= 0) return false;
+  const b = X().bank, l = b.loans[i]; if (!l) return false; amt = Math.min(Math.ceil(l.owed), Math.round(amt)); if (amt <= 0) return G.fail('Enter an amount');
   if (!G.spend(amt, true)) return G.fail('Not enough cash'); l.owed -= amt; tx(l.name + ' repayment', -amt);
-  if (l.owed < 0.5) { b.loans.splice(i, 1); b.score = clamp(b.score + (l.late ? 6 : 20), 300, 850); G.toast('Loan paid off', 'good'); G.sfx('level'); } else G.sfx('buy'); G.save(); return true;
+  if (l.owed < 0.5) { b.loans.splice(i, 1); b.score = clamp(b.score + (l.missed ? 6 : 20), 300, 850); G.toast('Loan paid off', 'good'); G.sfx('level'); } else { G.sfx('buy'); G.toast('Repayment made', 'good'); } G.save(); return true;
 }
-export function save(amt) { const b = X().bank; amt = Math.round(amt); if (amt > 0) { if (!G.spend(amt, true)) return G.fail('Not enough cash'); b.savings += amt; tx('Deposit', -amt); } else if (amt < 0) { amt = Math.min(-amt, b.savings); b.savings -= amt; S().money += amt; tx('Withdrawal', amt); } G.save(); return true; }
-function bankDay() {
-  const b = X().bank, d = G.day();
-  b.savings *= 1.003;
-  for (const c of b.cards) c.used *= 1 + 0.015;
-  for (const l of [...b.loans]) {
-    l.owed *= 1 + l.rate;
-    if (d > l.due) {
-      if (!l.late) { l.late = true; const fee = Math.round(l.principal * 0.08); l.owed += fee; b.score = clamp(b.score - 40, 300, 850); G.toast(`${l.name} is overdue. Late fee ${G.fmt0(fee)}`, 'bad'); }
-      l.owed *= 1.01;
-      if (d - l.due > 6 && !l.seized) { l.seized = true; const cut = Math.round(S().money * 0.4); S().money -= cut; l.owed = Math.max(0, l.owed - cut); const s = S(); const cand = s.inv.filter(i => !G.isInstalled(i.uid)); if (cand.length) { const it = cand[G.hash('seize', d) % cand.length]; s.inv = s.inv.filter(i => i !== it); G.toast(`Collections took ${G.fmt0(cut)} and a ${BY_ID[it.pid].name}`, 'bad'); } else G.toast(`Collections took ${G.fmt0(cut)}`, 'bad'); l.due = d + 10; l.late = false; b.score = clamp(b.score - 30, 300, 850); }
+export function deposit(amt) { const b = X().bank; amt = Math.round(amt * 100) / 100; if (!(amt > 0)) return G.fail('Enter an amount'); if (!G.spend(amt, true)) return G.fail('Not enough cash'); b.savings += amt; tx('Deposit', -amt); G.sfx('buy'); G.toast('Deposited', 'good'); G.save(); return true; }
+export function withdraw(amt) { const b = X().bank; amt = Math.round(amt * 100) / 100; if (!(amt > 0)) return G.fail('Enter an amount'); if (amt > b.savings + 0.001) return G.fail('That is more than your savings'); b.savings = Math.max(0, b.savings - amt); S().money += amt; tx('Withdrawal', amt); G.sfx('cash'); G.toast('Withdrawn', 'good'); G.save(); return true; }
+export const setMode = m => { X().bank.mode = m; G.save(); };
+function monthEnd() {
+  const b = X().bank, s = S();
+  // savings interest, capped
+  const earn = Math.round(Math.min(b.savings, SAVINGS_CAP) * SAVINGS_RATE * 100) / 100; if (earn > 0) { b.savings += earn; tx('Savings interest', earn); }
+  let clean = true;
+  for (const c of b.cards) {
+    const def = CARDS.find(k => k.id === c.id);
+    if (def.mfee) { if (s.money >= def.mfee) { s.money -= def.mfee; tx(def.name + ' monthly fee', -def.mfee); } else { c.used += def.mfee; } }
+    if (c.used > 0.5) {
+      const interest = Math.round(c.used * def.apr * 100) / 100; c.used += interest; tx(def.name + ' interest', -interest);
+      const min = Math.min(Math.ceil(c.used), Math.max(10, Math.ceil(c.used * 0.1)));
+      if (s.money >= min) { s.money -= min; c.used -= min; tx(def.name + ' minimum payment', -min); }
+      else { const fee = def.id === 'quantum' ? 0 : 15; c.used += fee; b.score = clamp(b.score - 25, 300, 850); clean = false; G.toast(`Missed the ${def.name} minimum payment. Late fee ${G.fmt0(fee)}`, 'bad'); }
     }
   }
-  if (b.cards.some(c => c.used > 0) && d % 7 === 0) { const used = creditUsed(), lim = creditLimit() || 1; b.score = clamp(b.score + (used / lim > 0.8 ? -6 : used / lim < 0.3 ? 2 : 0), 300, 850); }
+  for (const l of [...b.loans]) {
+    const inst = Math.min(Math.ceil(l.owed + l.owed * l.rate), loanInstallment(l)), interest = l.owed * l.rate;
+    if (s.money >= inst) { s.money -= inst; l.owed = Math.max(0, l.owed + interest - inst); l.paid++; tx(l.name + ' installment', -inst); l.missed = Math.max(0, l.missed - 0.0); }
+    else {
+      l.owed += interest; l.missed++; const fee = Math.round(inst * 0.05); l.owed += fee; b.score = clamp(b.score - 35, 300, 850); clean = false; G.toast(`Missed a ${l.name} installment. Late fee ${G.fmt0(fee)}`, 'bad');
+      if (l.missed >= 3) { const cut = Math.round(s.money * 0.4); s.money -= cut; l.owed = Math.max(0, l.owed - cut); const cand = s.inv.filter(i => !G.isInstalled(i.uid)); if (cand.length) { const it = cand[G.hash('seize', G.day()) % cand.length]; s.inv = s.inv.filter(i => i !== it); G.toast(`Collections took ${G.fmt0(cut)} and a ${BY_ID[it.pid].name}`, 'bad'); } else G.toast(`Collections took ${G.fmt0(cut)}`, 'bad'); l.missed = 1; b.score = clamp(b.score - 30, 300, 850); }
+    }
+    if (l.paid >= l.months && l.owed > 0.5) { /* term over: remaining balance rolls on */ }
+    if (l.owed < 0.5) { b.loans.splice(b.loans.indexOf(l), 1); b.score = clamp(b.score + 20, 300, 850); G.toast(`${l.name} fully repaid`, 'good'); }
+  }
+  if (clean && (b.cards.some(c => c.used > 0) || b.loans.length)) b.score = clamp(b.score + 3, 300, 850);
+  const ratio = creditUsed() / (creditLimit() || 1); if (creditLimit() && ratio > 0.8) b.score = clamp(b.score - 5, 300, 850);
 }
+function bankDay() { const b = X().bank, m = Math.floor(G.day() / MONTH); if (b.month == null) b.month = m; let n = clamp(m - b.month, 0, 6); for (let i = 0; i < n; i++) monthEnd(); b.month = m; }
 // ------------------------------------------------------------------ black market
 export const BM_MIN_LEVEL = 4;
 export const heat = () => X().bm.heat;
@@ -84,6 +114,8 @@ const BMKIND = {
   stolen: { f: 0.42, tag: 'Hot goods', risk: 'Police interest' },
   fake: { f: 0.38, tag: 'Relabelled', risk: 'Too good to be true' },
   sample: { f: 0.34, tag: 'Engineering sample', risk: 'Unstable silicon' },
+  leak: { f: 0.5, tag: 'Unreleased leak', risk: 'Prototype. May be dead, may draw a raid' },
+  vault: { f: 0.62, tag: 'Premium stock', risk: 'Cheap flagship, some risk' },
 };
 export function bmListings(d = G.day()) {
   const r = G.rnd(G.hash('bm', Math.floor(d / 2))); const cats = ['cpu', 'gpu', 'gpu', 'ram', 'drive', 'mobo', 'psu', 'cooler']; const lv = G.maxTier();
@@ -93,6 +125,10 @@ export function bmListings(d = G.day()) {
     const q = r(); const kind = q < 0.4 ? 'grey' : q < 0.65 ? 'stolen' : q < 0.85 ? 'fake' : 'sample';
     out.push({ id: `${Math.floor(d / 2)}-${i}`, pid: p.id, kind, price: Math.max(8, Math.round(G.baseUSD(p.id) * BMKIND[kind].f)) });
   }
+  // premium secrets: unreleased products and flagship stock at a discount
+  const fut = G.listFuture(d); const pr = G.hash('bmp', Math.floor(d / 2));
+  if (fut.length) { const p = fut[pr % fut.length]; out.push({ id: `${Math.floor(d / 2)}-L1`, pid: p.id, kind: 'leak', price: Math.max(20, Math.round(G.baseUSD(p.id) * BMKIND.leak.f)) }); if (fut.length > 2 && G.level() >= 8) { const q = fut[(pr + 1) % fut.length]; if (q.id !== p.id) out.push({ id: `${Math.floor(d / 2)}-L2`, pid: q.id, kind: 'leak', price: Math.max(20, Math.round(G.baseUSD(q.id) * BMKIND.leak.f)) }); } }
+  const fl = ['gpu', 'cpu'].map(c => byCat(c).filter(p => p.price >= 600).sort((a, b) => b.price - a.price)[pr % 4]).filter(Boolean); for (const p of fl.slice(0, 1)) out.push({ id: `${Math.floor(d / 2)}-V1`, pid: p.id, kind: 'vault', price: Math.round(G.baseUSD(p.id) * BMKIND.vault.f) });
   return out.filter(o => !X().bm.taken[o.id]);
 }
 export const bmInfo = k => BMKIND[k];
@@ -105,6 +141,8 @@ export function buyBM(id) {
   if (o.kind === 'grey') { G.giveItem(o.pid, 70 + Math.floor(r() * 26)); msg = 'Delivered. Looks fine.'; }
   else if (o.kind === 'stolen') { if (r() < 0.14) { s.bm.heat += 10; msg = 'It was a sting. The seller vanished with your cash.'; kind = 'bad'; } else { const it = G.giveItem(o.pid, 85 + Math.floor(r() * 16)); it.hot = true; s.bm.heat = Math.min(100, s.bm.heat + 12); msg = 'Handed over in a car park. Keep your head down.'; } }
   else if (o.kind === 'fake') { const dead = r() < 0.55; G.giveItem(o.pid, dead ? 40 : 50 + Math.floor(r() * 25), dead); msg = dead ? 'The label lied. This one is dead.' : 'It works, barely. Worn out.'; kind = dead ? 'bad' : 'warn'; }
+  else if (o.kind === 'leak') { const q = r(); if (q < 0.18) { s.bm.heat = Math.min(100, s.bm.heat + 14); msg = 'A decoy. The seller was a tip-off.'; kind = 'bad'; } else if (q < 0.4) { G.giveItem(o.pid, 55, true); msg = 'The prototype board is dead on arrival.'; kind = 'bad'; } else { const it = G.giveItem(o.pid, 78 + Math.floor(r() * 18)); it.hot = r() < 0.35; if (it.hot) s.bm.heat = Math.min(100, s.bm.heat + 6); msg = 'A pre-release unit. Not on sale anywhere yet.'; kind = 'good'; } }
+  else if (o.kind === 'vault') { const q = r(); if (q < 0.12) { G.giveItem(o.pid, 45, true); msg = 'Damaged in transit. It is dead.'; kind = 'bad'; } else { G.giveItem(o.pid, 85 + Math.floor(r() * 14)); msg = 'Flagship stock at a quiet price.'; kind = 'good'; } }
   else { const dead = r() < 0.25; G.giveItem(o.pid, 60 + Math.floor(r() * 30), dead); msg = dead ? 'The sample never worked.' : 'An engineering sample. Runs, but who knows.'; kind = dead ? 'bad' : 'info'; }
   s.stats.bought++; G.toast(msg, kind); G.sfx(kind === 'bad' ? 'err' : 'buy'); G.save(); return true;
 }
@@ -146,7 +184,7 @@ export function tokensPerSec(v, m) {
 }
 export const aiDemand = (d = G.day()) => 0.7 + ((G.hash('ai', Math.floor(d / 3)) % 1000) / 1000) * 0.9;
 export const nodeCap = () => Math.min(4, 1 + Math.floor(G.level() / 5));
-export const nodeIncome = n => Math.max(0, n.tps * 0.05 * aiDemand() - n.draw * 0.003);
+export const nodeIncome = n => Math.max(0, n.tps * 0.008 * aiDemand() - n.draw * 0.002);
 export const aiIncome = () => X().ai.nodes.reduce((n, k) => n + nodeIncome(k), 0);
 export function startNode() {
   const s = X(); if (s.ai.nodes.length >= nodeCap()) return G.fail('No free rack space. Reach a higher level.');

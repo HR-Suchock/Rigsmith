@@ -29,3 +29,12 @@ Evidence: ads/monetisation theme, several reviews, two sources (thin).
 | One logo for icon, intro, top bar | S | design | done v1.2 |
 | App-shell feel (no text selection, no bounce, press states) | S | design | done v1.2 |
 | Button crawler test | S | test | done v1.2 |
+
+## v1.4
+- Builds are manual only (workflow_dispatch), artifact not release; price-update workflow and real search removed.
+- More menu is a tile grid with a back bar; Settings is the gear, Inbox the mail icon (both with unread badge).
+- Parts list: slot cards wrap long part lists; per-slot "Buy new" list with one-tap Buy and fit; shop lists 40 at a time.
+- In-game market (market.js): demand waves, 18 event kinds with causes, part events, launch announcements, news feed; 28 products launch over time; 1,151 parts.
+- Inbox (inbox.js): haggling for parts, advice with upsell commission, custom build orders. Black market: unreleased leaks and premium stock with risks.
+- Bank: monthly interest (30 game days), card fees/interest, loan installments, deposit and withdraw by amount.
+- Power button is a circular icon button; PC start sound added.

@@ -1,4 +1,5 @@
-import { BY_ID, PARTS, TIERS, SLOTS, MULTI } from './parts.js';
+import { BY_ID, PARTS, TIERS, SLOTS, MULTI, released, setClock } from './parts.js';
+import * as MK from './market.js';
 import { fitReason, invalidSlots, powerDraw, totalRam, totalStorage, hasSSD, styleScore, hasWifi } from './compat.js';
 import { benchmark } from './sim.js';
 
@@ -30,7 +31,7 @@ export function load() {
   S.settings = { ...DEFAULT_SETTINGS, ...S.settings }; S.feed = { ...f.feed, ...S.feed };
   S.up = { ...f.up, ...S.up }; S.stats = { ...f.stats, ...S.stats }; S.used = { ...f.used, ...S.used }; S.quests = { ...f.quests, ...S.quests };
   S.decor = S.decor || {}; S.miners = S.miners || []; S.hall = S.hall || []; if (typeof S.rep !== 'number') S.rep = 20;
-  S.v = 2; return S;
+  S.v = 2; seedMarket(); return S;
 }
 export const get = () => S;
 let saveT;
@@ -41,7 +42,8 @@ export function save(notify = true) {
 }
 export const exportSave = () => JSON.stringify(S);
 export function importSave(txt) { const o = JSON.parse(txt); if (!o || typeof o.money !== 'number') throw new Error('Not a Rigsmith save'); localStorage.setItem(KEY, JSON.stringify(o)); load(); save(); }
-export function reset() { const keep = { ...S.settings }; S = fresh(); S.settings = keep; save(); }
+export function reset() { const keep = { ...S.settings }; S = fresh(); S.settings = keep; seedMarket(); save(); }
+function seedMarket() { MK.setSeed(Math.floor(S.day0 / 1000)); setClock(() => Math.floor((Date.now() - S.day0) / DAY_MS)); }
 
 // ---------- time & market ----------
 export const day = () => Math.floor((Date.now() - S.day0) / DAY_MS);
@@ -52,25 +54,21 @@ export const maxTier = () => Math.min(7, 1 + Math.floor((level() - 1) / 1.5));
 export const REP_NAMES = ['Unknown', 'Local', 'Trusted', 'Famous', 'Legend'];
 export const repName = () => REP_NAMES[Math.min(4, Math.floor(S.rep / 20))];
 
-const EVENTS = [
-  { cat: 'gpu', mult: 1.14, text: 'Graphics card shortage: GPU prices are up' },
-  { cat: 'ram', mult: 0.88, text: 'Memory glut: RAM is on sale' },
-  { cat: 'drive', mult: 0.9, text: 'Flash prices dip: SSDs are cheaper' },
-  { cat: 'cpu', mult: 1.1, text: 'New CPU hype pushes processor prices up' },
-  { cat: 'psu', mult: 1.08, text: 'Copper costs lift power supply prices' },
-  { cat: 'case', mult: 0.9, text: 'Case clearance sale' },
-  { cat: 'fan', mult: 0.85, text: 'Fan sale: airflow for less' },
-];
-export const marketEvent = (d = day()) => { const w = Math.floor(d / 24); return EVENTS[hash('ev', w) % (EVENTS.length + 2)] || null; };
-export const baseUSD = pid => (S.feed.items[pid] && S.feed.items[pid].usd > 0 ? S.feed.items[pid].usd : BY_ID[pid].price);
+// Market: events, demand waves and launches live in market.js (pure function of the game day).
+export const marketEvents = (d = day()) => MK.activeEvents(d);
+export const marketEvent = (d = day()) => { const e = MK.activeEvents(d)[0]; return e ? { text: e.title, mult: e.m, kind: e.kind } : null; };
+export const baseUSD = pid => BY_ID[pid].price;
 export function priceUSD(pid, d = day()) {
-  const p = BY_ID[pid]; if (p.price === 0) return 0;
-  const mood = 1 + (((hash('m', d, pid) % 2001) - 1000) / 1000) * 0.04;
-  const ev = marketEvent(d); const m = ev && ev.cat === p.cat ? ev.mult : 1;
-  return Math.max(3, Math.round(baseUSD(pid) * mood * m));
+  const p = BY_ID[pid]; if (!p || p.price === 0) return 0;
+  return Math.max(3, Math.round(p.price * MK.mult(pid, d)));
 }
 export const sellUSD = it => Math.round(priceUSD(it.pid) * (it.bad ? 0.1 : 0.6) * (it.cond / 100));
-export function trend(pid) { const h = S.feed.hist[pid]; if (!h || h.length < 2) return 0; return h[h.length - 1] - h[h.length - 2]; }
+export function trend(pid) { const d = day(); return priceUSD(pid, d) - priceUSD(pid, d - 1); }
+export const listFuture = (d = day()) => PARTS.filter(p => p.future && p.launch > d && p.ann - 12 <= d + 40);
+export const news = (n = 40) => MK.newsFeed(day(), n);
+export const upcoming = () => MK.upcoming(day());
+export const unreadNews = () => MK.newsFeed(day(), 60).filter(n => n.d > (S.newsSeen || 0)).length;
+export const markNewsSeen = () => { S.newsSeen = day(); save(false); };
 export function fmt(usd) {
   if (usd === 0) return 'Free';
   if (S.settings.cur === 'BDT') return '৳' + Math.round(usd * S.feed.fx).toLocaleString('en-US');
@@ -92,7 +90,7 @@ export function buyDecor(id) { const d = DECOR.find(x => x.id === id); if (!d ||
 // ---------- money / xp / reputation ----------
 export function earn(n, xp = 0) { S.money += n; if (n > 0) { S.stats.earned += n; questEvent('earn', n); } addXp(Math.round(xp * (hasDecor('chair') ? 1.1 : 1))); }
 export function addXp(x) { const before = level(); S.xp += x; const after = level(); if (after > before) { toast(`Level ${after}! New customers and parts tiers unlocked`, 'good'); sfx('level'); } }
-export function spend(n, noCredit = false) { if (S.money >= n) { S.money -= n; S.stats.spent += n; return true; } if (!noCredit && hooks.charge && hooks.charge(n)) { S.stats.spent += n; toast('Paid by card', 'info'); return true; } return false; }
+export function spend(n, noCredit = false) { if (!noCredit && hooks.prefer && hooks.prefer(n)) { S.stats.spent += n; return true; } if (S.money >= n) { S.money -= n; S.stats.spent += n; return true; } if (!noCredit && hooks.charge && hooks.charge(n, true)) { S.stats.spent += n; toast('Paid by card', 'info'); return true; } return false; }
 export function addRep(n) { const b = Math.floor(S.rep / 20); S.rep = Math.max(0, Math.min(100, S.rep + n)); if (Math.floor(S.rep / 20) > b) toast(`Reputation: ${repName()}! VIP customers notice you`, 'good'); }
 
 // ---------- inventory ----------
@@ -121,7 +119,7 @@ export const buildUids = (b = S.build) => SLOTS.flatMap(s => (MULTI.includes(s) 
 // ---------- used market ----------
 export function usedList(d = day()) {
   for (const k of Object.keys(S.used.sold)) if (+k.split('-')[0] < d - 3) { delete S.used.sold[k]; delete S.used.tested[k]; }
-  const r = rnd(hash('used', d)); const pool = PARTS.filter(p => !['os', 'paste', 'rgb'].includes(p.cat) && p.price >= 15); const out = [];
+  const r = rnd(hash('used', d)); const pool = PARTS.filter(p => released(p) && !['os', 'paste', 'rgb'].includes(p.cat) && p.price >= 15); const out = [];
   for (let i = 0; i < 8; i++) {
     const p = pool[Math.floor(r() * pool.length)], cond = Math.round(40 + r() * 55), bad = r() < 0.18;
     out.push({ id: d + '-' + i, pid: p.id, cond, bad, price: Math.max(5, Math.round(priceUSD(p.id, d) * (0.35 + 0.4 * cond / 100))) });
@@ -376,7 +374,7 @@ export function repairCandidates(cat) {
     if (cat === 'cooler') return p.sockets.includes(v.cpu.socket) && p.rating >= v.cpu.tdp * 0.95 && (p.type === 'air' ? p.size <= v.case.maxCooler : v.case.rads.includes(p.size));
     return true;
   };
-  return PARTS.filter(p => p.cat === cat && ok(p));
+  return PARTS.filter(p => released(p) && p.cat === cat && ok(p));
 }
 export function doRepair(actionId, partRef) {
   const j = activeJob(); if (!j || j.kind !== 'repair') return null;
@@ -497,21 +495,8 @@ export const ACH = [
 ];
 export function check() { for (const a of ACH) if (!S.ach[a.id] && a.test(S)) { S.ach[a.id] = Date.now(); toast('Achievement: ' + a.name, 'good'); } }
 
-// ---------- feed ----------
-export function applyFeed(f, source) {
-  if (!f || !f.items) return 0;
-  let n = 0;
-  for (const [pid, v] of Object.entries(f.items)) {
-    if (!BY_ID[pid] || !(v.usd > 0)) continue;
-    const prev = S.feed.items[pid]; if (!prev || prev.usd !== v.usd) { const h = (S.feed.hist[pid] ||= []); h.push(v.usd); if (h.length > 30) h.shift(); n++; }
-    S.feed.items[pid] = v;
-  }
-  if (f.fx && f.fx.BDT) S.feed.fx = f.fx.BDT;
-  S.feed.updated = f.updated || new Date().toISOString(); S.feed.source = source; save(); return n;
-}
-
 // ---------- ui plumbing (set by ui.js) ----------
-export const hooks = { toast: () => {}, sfx: () => {}, charge: null, cashback: null, extraIncome: null };
+export const hooks = { toast: () => {}, sfx: () => {}, charge: null, prefer: null, cashback: null, extraIncome: null };
 export function toast(m, k) { hooks.toast(m, k); }
 export function sfx(n) { hooks.sfx(n); }
 function fail(m) { toast(m, 'bad'); sfx('err'); return false; }

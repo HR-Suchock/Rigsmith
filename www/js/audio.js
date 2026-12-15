@@ -94,6 +94,7 @@ export function play(name) {
     case 'err': o(180, 0.22, 'sawtooth', 0.06, 0, -60); break;
     case 'beep': o(1000, 0.12, 'square', 0.035); break;
     case 'post': o(1400, 0.07, 'square', 0.03); break;
+    case 'pcstart': noise(t, 0.05, 0.2, d, 0, 1200); o(90, 0.06, 'square', 0.12); o(55, 1.4, 'sawtooth', 0.035, 0.1, 140); noise(t + 0.1, 1.3, 0.05, d, 0, 700); noise(t + 0.9, 0.5, 0.03, d, 1800, 4000); o(1000, 0.12, 'square', 0.05, 1.25); o(1500, 0.06, 'triangle', 0.03, 1.5); [1.7, 1.78, 1.9].forEach(w => { noise(t + w, 0.02, 0.12, d, 2500); }); break;
     case 'power': o(70, 0.8, 'sawtooth', 0.05, 0, 170); noise(t, 0.6, 0.04, d, 0, 900); break;
     case 'crash': o(120, 0.5, 'sawtooth', 0.08, 0, -80); o(90, 0.5, 'square', 0.06, 0.1); break;
     case 'pop': o(60, 0.35, 'sawtooth', 0.1, 0, -20); noise(t, 0.3, 0.15, d, 0, 1200); break;

@@ -1,7 +1,6 @@
 import * as G from './state.js';
 import { render, toast, applySettings, onBackPressed } from './ui.js';
 import * as audio from './audio.js';
-import { autoRefresh } from './prices.js';
 import { runIntro } from './intro.js';
 
 G.load();
@@ -38,16 +37,17 @@ document.addEventListener('visibilitychange', () => {
 });
 
 import * as X from './extras.js';
-G.hooks.charge = X.charge; G.hooks.cashback = X.cashback; G.hooks.extraIncome = X.aiIncome; X.X(); X.tickDays();
-setInterval(() => { X.tickDays(); }, 5000);
+import * as IB from './inbox.js';
+G.hooks.charge = X.charge; G.hooks.prefer = X.preferCard; G.hooks.cashback = X.cashback; G.hooks.extraIncome = X.aiIncome; X.X(); X.tickDays();
+IB.tick();
+setInterval(() => { X.tickDays(); if (IB.tick()) { /* new mail */ } }, 5000);
 // ---- start ----
-const feed = autoRefresh();
 const begin = async () => {
-  if (S().intro) await runIntro({ ready: feed, reduce: S().reduceMotion });
+  if (S().intro) await runIntro({ ready: Promise.resolve(), reduce: S().reduceMotion });
   render();
   const off = G.offlineEarnings();
   if (off) setTimeout(() => toast(`Your techs earned ${G.fmt(off.gain)} while you were away`, 'good'), 500);
-  feed.then(r => { if (r.ok && (r.n || r.hit)) toast('Market prices updated', 'info'); });
+  const un = G.unreadNews(); if (un) setTimeout(() => toast(`${un} new market news`, 'info'), 900);
 };
 render();
 begin();

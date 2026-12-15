@@ -5,22 +5,24 @@ import { boot, benchmark, thermals, GAMES, rating } from './sim.js';
 import { renderRig } from './rig.js';
 import * as audio from './audio.js';
 import { playDust, playPaste, playScrews, playCables, cancelMini, miniOpen } from './minigames.js';
-import { refreshPrices } from './prices.js';
 import { introActive, skipIntro } from './intro.js';
 import { APP_VERSION } from './config.js';
 import { markSvg } from './logo.js';
 import { bootScreen, cancelBoot } from './boot.js';
 import { lineChart, barChart } from './charts.js';
 import { init as initScreens } from './screens.js';
+import * as IB from './inbox.js';
 
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ui = { tab: 'home', bench: 'build', more: 'inv', shop: 'new', cat: 'gpu', q: '', sort: 'price', fit: false };
+const ui = { tab: 'home', bench: 'build', more: null, shop: 'new', cat: 'gpu', q: '', sort: 'price', fit: false };
 const navStack = [];
 let sheet = null, pendingYes = null, lastBench = null;
 const snap = () => ({ tab: ui.tab, bench: ui.bench, more: ui.more, shop: ui.shop });
 
 const IC = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  power: '<path d="M12 3v8"/><path d="M7.5 6.5a7.5 7.5 0 1 0 9 0"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', news: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>', bank: '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>', mask: '<path d="M4 6c5-2 11-2 16 0 0 7-3 12-8 14-5-2-8-7-8-14z"/><path d="M8 11h2M14 11h2"/>', brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 3 5 3 3 0 0 0 5 1V4a3 3 0 0 0-3 0zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-3 5 3 3 0 0 1-5 1"/>', box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>', cup: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M9 20h6"/>', chart: '<path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/>', star: '<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5L12 16.5 7.1 19.2 8 13.7 4 9.8l5.5-.8z"/>', back: '<path d="M15 5l-7 7 7 7"/>', tool: '<path d="M14 6a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9z"/>', contract: '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
   home: '<path d="M4 11l8-7 8 7v9H5z"/>', orders: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
   bench: '<path d="M14 6a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9z"/>', shop: '<path d="M4 5h2l2 10h9l2-7H7"/><circle cx="10" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
   more: '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>',
@@ -66,8 +68,9 @@ export function applySettings() {
 const HAP = { click: 8, clack: 14, buy: 12, cash: [15, 30, 15], err: [30, 40, 30], crash: 90, pop: 140, level: [20, 40, 20, 40, 30], screw: 6, power: 40 };
 G.hooks.sfx = n => { audio.play(n); const s = G.get(); if (s && s.settings.haptics && navigator.vibrate && HAP[n]) { try { navigator.vibrate(HAP[n]); } catch { /* unsupported */ } } };
 export function toast(msg, kind = 'info') {
-  const t = document.createElement('div'); t.className = 'toast ' + kind; t.setAttribute('role', 'status'); t.textContent = msg;
-  const box = document.getElementById('toasts'); while (box.children.length >= 3) box.firstChild.remove(); box.appendChild(t); setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3000);
+  const t = document.createElement('div'); t.className = 'toast ' + kind; t.setAttribute('role', 'status');
+  const mark = { good: 'check', bad: 'x', warn: 'x', info: 'check' }[kind] || 'check'; t.innerHTML = `<span class="tico">${ico(mark)}</span><span class="tmsg"></span>`; t.querySelector('.tmsg').textContent = msg;
+  const box = document.getElementById('toasts'); while (box.children.length >= 2) box.firstChild.remove(); box.appendChild(t); setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3000);
 }
 G.hooks.toast = toast;
 
@@ -160,7 +163,7 @@ function paint() {
   const S = G.get(); G.ensureQuests();
   const main = app.querySelector('main'); const st = main ? main.scrollTop : 0;
   const [xp, xn] = G.xpInto(), inc = G.incomePerMin(), qd = G.questsDone();
-  app.innerHTML = `<header class="hud"><div class="brand">${markSvg({ cls: 'brand-mark' })}<span><b>Rig</b>smith</span></div><div class="hud-r"><div class="money" aria-label="Cash">${esc(G.fmt0(S.money))}${inc ? `<small>+${esc(G.fmt0(inc))}/min</small>` : ''}</div><div class="lvl" title="Level ${G.level()}"><span>Lv ${G.level()}</span><i style="--p:${Math.round(xp / xn * 100)}%"></i></div></div></header>
+  app.innerHTML = `<header class="hud"><div class="brand">${markSvg({ cls: 'brand-mark' })}<span><b>Rig</b>smith</span></div><div class="hud-r"><div class="money" aria-label="Cash">${esc(G.fmt0(S.money))}${inc ? `<small>+${esc(G.fmt0(inc))}/min</small>` : ''}</div><button class="icon-btn hbtn" data-act="openinbox" aria-label="Inbox">${ico('mail')}${(IB.unread() + G.unreadNews()) ? `<i class="badge">${Math.min(9, IB.unread() + G.unreadNews())}</i>` : ''}</button><button class="icon-btn hbtn" data-act="opensettings" aria-label="Settings">${ico('gear')}</button><div class="lvl" title="Level ${G.level()}"><span>Lv ${G.level()}</span><i style="--p:${Math.round(xp / xn * 100)}%"></i></div></div></header>
   <main id="main" tabindex="-1">${views[ui.tab]()}</main>
   <nav class="tabs" aria-label="Main">${[['home', 'Home'], ['orders', 'Orders'], ['bench', 'Bench'], ['shop', 'Shop'], ['more', 'More']].map(([k, l]) => `<button data-act="tab" data-v="${k}" class="${ui.tab === k ? 'on' : ''}" aria-current="${ui.tab === k}">${ico(k)}<span>${l}</span>${(k === 'orders' && S.activeId) || (k === 'more' && qd) ? '<em></em>' : ''}</button>`).join('')}</nav>`;
   const nm = app.querySelector('main'); if (nm) nm.scrollTop = st;
@@ -181,7 +184,7 @@ function homeView() {
   if (G.dailyReady()) h += card(`<div class="row"><div><h3>Daily bonus ready</h3><p class="muted">Streak: day ${Math.min(7, S.daily.streak + 1)}</p></div><button class="btn gold" data-act="daily">Claim</button></div>`);
   const qd = G.questsDone(); h += card(`<div class="row"><div><h3>Daily quests</h3><p class="muted small">${S.quests.list.filter(q => q.claimed).length}/3 claimed${qd ? ' · ' + qd + ' ready!' : ''}</p></div><button class="btn" data-act="goquests">Open</button></div>`);
   h += card(`<div class="row"><div><h3>Reputation</h3><p class="muted small">${G.repName()} · ${Math.round(S.rep)}/100</p></div>${chip(ico('star') + ' ' + Math.round(S.rep))}</div>${bar(S.rep)}<p class="muted small">Higher reputation brings VIP customers who pay more.</p>`);
-  h += card(`<h3>Market news</h3><p>${ev ? esc(ev.text) : 'Prices are calm this week.'}</p><p class="muted small">Prices ${S.feed.updated ? 'synced from ' + esc(S.feed.source) + ' · ' + new Date(S.feed.updated).toLocaleDateString() : 'use catalogue values'}</p>`);
+  h += card(`<h3>Market news</h3>${(() => { const n = G.news(1)[0]; return n ? `<p><b>${esc(n.title)}</b></p><p class="muted small">${esc(n.body)}</p>` : '<p>Prices are calm.</p>'; })()}<button class="btn sm" data-act="moretab" data-v="news">Open news</button>`);
   h += card(`<h3>Your shop</h3><div class="grid3"><div><b>${S.stats.built}</b><small>PCs built</small></div><div><b>${S.stats.repaired}</b><small>Repairs</small></div><div><b>${S.stats.best || '–'}</b><small>Best score</small></div></div>`);
   return h;
 }
@@ -209,7 +212,9 @@ function slotRows(b) {
   const g = u => G.invPart(u), key = { drive: 'drives', fan: 'fans' };
   return SLOTS.map(s => {
     const arr = MULTI.includes(s) ? b[key[s] || s].map(g).filter(Boolean) : b[s] ? [g(b[s])] : [];
-    return `<div class="slot ${arr.length ? 'on' : ''}" data-act="slot" data-slot="${s}" tabindex="0" role="button">${ico(s)}<div><b>${LABEL[s]}</b><small>${arr.length ? arr.map(p => esc(p.name)).join(' + ') : (s === 'fan' || s === 'net' || s === 'rgb' ? 'Optional. Tap to add' : 'Empty. Tap to install')}</small></div><span>${arr.length ? '✓' : '+'}</span></div>`;
+    const opt = s === 'fan' || s === 'net' || s === 'rgb';
+    const chips = arr.length ? arr.map(p => `<span class="pchip">${esc(p.name)}</span>`).join('') : `<span class="muted small">${opt ? 'Optional' : 'Empty'}</span>`;
+    return `<div class="slot ${arr.length ? 'on' : ''}" data-act="slot" data-slot="${s}" tabindex="0" role="button">${ico(s, 'sico')}<div class="sbody"><b>${LABEL[s]}${arr.length > 1 ? ` <em>x${arr.length}</em>` : ''}</b><div class="chips2">${chips}</div></div><span class="sact">${ico(arr.length ? 'check' : 'plus')}</span></div>`;
   }).join('');
 }
 function benchView() {
@@ -222,11 +227,12 @@ function buildView() {
   let h = '';
   if (j && j.kind === 'build') {
     const bm = benchmark(v, ex), c = G.checkReq(j, v, bm);
-    h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><ul class="check">${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ico(ok ? 'check' : 'x')}${esc(l)}</li>`).join('')}</ul>`, 'active');
+    const met = c.rows.filter(r => r[1]).length, tot = c.rows.length;
+    h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><div class="reqhead"><span>${met} of ${tot} requirements met</span><div class="segbar">${c.rows.map(r => `<i class="${r[1] ? 'on' : ''}"></i>`).join('')}</div></div><ul class="reqgrid">${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}"><span class="dot">${ico(ok ? 'check' : 'x')}</span><span>${esc(l)}</span></li>`).join('')}</ul>`, 'active reqcard');
   }
   h += `<div class="rigwrap ${Z.k > 1.01 ? 'zoomed' : ''}" id="rigwrap"><div class="stage" id="stage">${renderRig(v, { powered: b.powered, dust: b.dust, rgbColor: b.look.rgb })}</div>${zoomControls()}</div><p class="hint">Tap any part to inspect it. Pinch or use + / − to zoom, drag to move.</p>`;
   h += `<div class="stats"><div><small>Draw</small><b>${draw} W</b></div><div><small>PSU</small><b class="${v.psu && v.psu.watts < draw ? 'bad' : ''}">${v.psu ? v.psu.watts + ' W' : '–'}</b></div><div><small>Temp °C</small><b class="${t.cpu > 90 || t.gpu > 90 ? 'bad' : ''}">${v.cpu ? t.cpu : '–'} / ${v.gpu ? t.gpu : '–'}</b></div><div><small>RAM</small><b>${totalRam(v) || '–'} GB</b></div><div><small>Style</small><b>${styleScore(v).toFixed(1)}</b></div></div>`;
-  h += `<div class="btns"><button class="btn primary" data-act="power">${b.powered ? '⟳ Restart' : '⏻ Power on'}</button><button class="btn" data-act="bench-run">Benchmark</button><button class="btn" data-act="biossheet">BIOS</button><button class="btn" data-act="finish">Tune &amp; finish</button><button class="btn" data-act="shopfor" data-v="${firstMissing(v)}">Buy parts</button></div>`;
+  h += `<div class="powerrow"><button class="pwr ${b.powered ? 'on' : ''}" data-act="power" aria-label="${b.powered ? 'Restart' : 'Power on'}"><span class="pring"></span>${ico('power')}</button><div><b>${b.powered ? 'Running' : 'Press to power on'}</b><small class="muted">${b.powered ? 'Tap to restart the PC' : 'Runs the boot sequence'}</small></div></div><div class="btns"><button class="btn" data-act="bench-run">Benchmark</button><button class="btn" data-act="biossheet">BIOS</button><button class="btn" data-act="finish">Tune &amp; finish</button><button class="btn" data-act="shopfor" data-v="${firstMissing(v)}">Buy parts</button></div>`;
   if (j && j.kind === 'build') h += `<button class="btn gold wide" data-act="deliver">Deliver to ${esc(j.client)}</button>`;
   return h + `<h3 class="sec">Parts</h3><div class="slots">${slotRows(b)}</div>`;
 }
@@ -255,10 +261,12 @@ function shopList() {
   if (ui.fit && anyBuild) items = items.filter(p => !why(p));
   const key = { price: p => G.priceUSD(p.id), name: p => p.name, perf: p => -(p.perf || p.gb || p.watts || p.rating || p.maxGpu || p.bonus || p.level || p.grade || 0) }[ui.sort];
   items.sort((a, b) => (key(a) > key(b) ? 1 : -1));
+  const total = items.length, lim = ui.lim || 40; items = items.slice(0, lim);
+  const more = total > lim ? `<button class="btn wide" data-act="showmore">Show more (${total - lim} left)</button>` : '';
   return items.map(p => {
     const own = S.inv.filter(i => i.pid === p.id).length, tr = G.trend(p.id), r = anyBuild && ui.cat !== 'paste' ? why(p) : null;
-    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${anyBuild && ui.cat !== 'paste' ? `<small class="${r ? 'bad' : 'good'}">${r ? '✗ ' + esc(r) : '✓ Fits your build'}</small>` : ''}${own ? `<small class="muted">You own ${own}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${tr ? `<small class="${tr > 0 ? 'bad' : 'good'}">${tr > 0 ? '▲' : '▼'} ${Math.abs(tr).toFixed(0)}</small>` : ''}<div class="mini-row"><button class="icon-btn sm" data-act="info" data-id="${p.id}" aria-label="Details">${ico('info')}</button><button class="btn buy sm" data-act="buy" data-id="${p.id}">Buy</button></div></div></article>`;
-  }).join('') || '<p class="muted">Nothing matches.</p>';
+    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${anyBuild && ui.cat !== 'paste' ? `<small class="${r ? 'bad' : 'good'}">${r ? esc(r) : 'Fits your build'}</small>` : ''}${own ? `<small class="muted">You own ${own}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${tr ? `<small class="${tr > 0 ? 'bad' : 'good'}">${tr > 0 ? 'Up' : 'Down'} ${Math.abs(tr).toFixed(0)}</small>` : ''}<div class="mini-row"><button class="icon-btn sm" data-act="info" data-id="${p.id}" aria-label="Details">${ico('info')}</button><button class="btn buy sm" data-act="buy" data-id="${p.id}">Buy</button></div></div></article>`;
+  }).join('') + more || '<p class="muted">Nothing matches.</p>';
 }
 function usedView() {
   const list = G.usedList(), S = G.get();
@@ -272,13 +280,22 @@ function shopView() {
   if (ui.shop === 'used') return seg + usedView();
   return seg + `<div class="chips" role="tablist">${CATS.map(c => `<button class="cat ${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-v="${c.id}">${ico(c.id)}${c.label}</button>`).join('')}</div>
   <div class="tools-row"><input id="q" type="search" placeholder="Search parts" value="${esc(ui.q)}" aria-label="Search parts"><select id="sort" aria-label="Sort"><option value="price" ${ui.sort === 'price' ? 'selected' : ''}>Price</option><option value="perf" ${ui.sort === 'perf' ? 'selected' : ''}>Power</option><option value="name" ${ui.sort === 'name' ? 'selected' : ''}>Name</option></select></div>
-  <label class="check-row"><input type="checkbox" id="fit" ${ui.fit ? 'checked' : ''}> Only parts that fit my current build</label><div id="plist">${shopList()}</div><p class="muted small">Prices follow the live market feed and move a little every game day.</p>`;
+  <label class="check-row"><input type="checkbox" id="fit" ${ui.fit ? 'checked' : ''}> Only parts that fit my current build</label><div id="plist">${shopList()}</div><p class="muted small">Prices move with the in-game market. Check News for why.</p>`;
 }
 
 // ---------- MORE ----------
+const MORE_GROUPS = [
+  ['Your shop', [['inv', 'Inventory', 'box'], ['up', 'Workshop', 'tool'], ['quests', 'Quests', 'star'], ['hall', 'Hall of fame', 'cup'], ['stats', 'Progress', 'chart']]],
+  ['Market', [['news', 'News', 'news'], ['market', 'Used market', 'shop'], ['black', 'Black market', 'mask']]],
+  ['Money', [['bank', 'Bank', 'bank'], ['contracts', 'Contracts', 'contract'], ['ai', 'AI Lab', 'brain']]],
+];
+const MORE_TITLE = Object.fromEntries([...MORE_GROUPS.flatMap(g => g[1]).map(([k, l]) => [k, l]), ['settings', 'Settings'], ['inbox', 'Inbox']]);
 function moreView() {
-  const seg = [['inv', 'Inventory'], ['up', 'Workshop'], ['quests', 'Quests'], ['hall', 'Hall'], ['market', 'Market'], ['stats', 'Progress'], ['settings', 'Settings'], ...SC.tabs];
-  return `<div class="seg scroll">${seg.map(([k, l]) => `<button data-act="moretab" data-v="${k}" class="${ui.more === k ? 'on' : ''}">${l}${k === 'quests' && G.questsDone() ? ' •' : ''}</button>`).join('')}</div>` + ({ inv: invView, up: upView, quests: questsView, hall: hallView, market: marketView, stats: statsView, settings: settingsView, ...SC.views }[ui.more])();
+  if (!ui.more) {
+    return MORE_GROUPS.map(([g, items]) => `<h3 class="sec">${g}</h3><div class="tiles">${items.map(([k, l, i]) => `<button class="tile" data-act="moretab" data-v="${k}">${ico(i)}<span>${l}</span>${(k === 'quests' && G.questsDone()) ? '<em class="dotb"></em>' : ''}</button>`).join('')}</div>`).join('') + `<p class="hint">Settings are under the gear icon at the top.</p>`;
+  }
+  const views = { inv: invView, up: upView, quests: questsView, hall: hallView, market: marketView, stats: statsView, settings: settingsView, news: newsView, inbox: inboxView, ...SC.views };
+  return `<div class="subhead"><button class="icon-btn" data-act="moretab" data-v="" aria-label="Back to menu">${ico('back')}</button><h2>${esc(MORE_TITLE[ui.more] || '')}</h2></div>` + (views[ui.more] || (() => ''))();
 }
 function invView() {
   const S = G.get();
@@ -315,10 +332,43 @@ function spark(vals, w = 90, h = 26) {
   const mn = Math.min(...vals), mx = Math.max(...vals), r = mx - mn || 1;
   return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.6" points="${vals.map((x, i) => `${(i / (vals.length - 1)) * w},${h - 2 - ((x - mn) / r) * (h - 4)}`).join(' ')}"/></svg>`;
 }
+
+const DAYLBL = d => 'Day ' + (d + 1);
+function newsView() {
+  G.markNewsSeen(); const d = G.day(), seen = d;
+  const ev = G.marketEvents();
+  let h = card(`<h3>Market now</h3>${ev.length ? ev.slice(0, 4).map(e => `<div class="nrow ${e.kind}"><span class="ndot"></span><div><b>${esc(e.title)}</b><small class="muted">${e.kind === 'up' ? 'Prices rising' : 'Prices falling'} · ends in about ${Math.max(1, e.end - d)} days</small></div></div>`).join('') : '<p class="muted">No big events. Prices are calm.</p>'}`);
+  const up = G.upcoming().slice(0, 4);
+  if (up.length) h += card(`<h3>Coming soon</h3>${up.map(p => `<div class="nrow launch"><span class="ndot"></span><div><b>${esc(p.name)}</b><small class="muted">${p.ann <= d ? `Launches in about ${p.launch - d} days` : `Rumoured · announcement in ${p.ann - d} days`}</small></div></div>`).join('')}`);
+  h += '<h3 class="sec">Latest news</h3>' + G.news(40).map(n => `<article class="news ${n.tone}"><div class="nhead"><span class="ntag">${esc(n.tag)}</span><small class="muted">${DAYLBL(n.d)}</small></div><b>${esc(n.title)}</b><p class="muted small">${esc(n.body)}</p></article>`).join('');
+  return h;
+}
+function inboxView() {
+  IB.tick(); IB.markSeen(); const ms = IB.messages();
+  if (!ms.length) return card('<h3>Inbox</h3><p class="muted">No messages yet. Customers write to you as your reputation grows. Check back in a few game days.</p>');
+  return ms.map(m => {
+    const head = `<div class="mhead"><b>${esc(m.from)}</b><small class="muted">${DAYLBL(m.d)}${m.done ? '' : ' · expires in ' + Math.max(0, m.exp - G.day()) + 'd'}</small></div>`;
+    const tag = { want: 'Part request', advice: 'Advice', custom: 'Custom order' }[m.type];
+    if (m.done) return card(`${head}<span class="ntag">${tag}</span><p class="muted small">${esc(m.result ? m.result.text : '')}</p>`, 'msg done');
+    let body = `<span class="ntag">${tag}</span><p>${esc(m.text)}</p>`;
+    if (m.type === 'want') {
+      const mine = IB.matching(m);
+      body += `<p class="muted small">Market price ${esc(G.fmt0(IB.marketPrice(m)))}. ${mine.length ? `You have ${mine.length} on your rack.` : 'You have none on your rack. Buy one in the Shop first.'}</p>`;
+      if (mine.length) { const it = mine[0]; body += m.counter ? `<div class="btns"><button class="btn primary" data-act="ibtake" data-v="${m.id}" data-u="${it.uid}">Accept ${esc(G.fmt0(m.counter))}</button></div>` : ''; body += `<div class="btns"><button class="btn" data-act="iboffer" data-v="${m.id}" data-u="${it.uid}" data-m="1">Fair price</button><button class="btn" data-act="iboffer" data-v="${m.id}" data-u="${it.uid}" data-m="1.15">+15%</button><button class="btn" data-act="iboffer" data-v="${m.id}" data-u="${it.uid}" data-m="1.3">+30%</button></div>`; }
+      else body += `<div class="btns"><button class="btn" data-act="shopfor" data-v="${m.cat}">Open shop</button></div>`;
+      body += `<div class="btns"><button class="btn ghost" data-act="ibno" data-v="${m.id}">Decline</button></div>`;
+    } else if (m.type === 'advice') {
+      body += IB.options(m.id).map(o => `<div class="opt"><div><b>${esc(o.p.name)}</b><small class="muted">${o.tag} · ${esc(G.fmt0(G.priceUSD(o.p.id)))}</small></div><button class="btn sm primary" data-act="ibrec" data-v="${m.id}" data-p="${o.p.id}">Recommend</button></div>`).join('') + `<div class="btns"><button class="btn ghost" data-act="ibno" data-v="${m.id}">Skip</button></div>`;
+    } else {
+      body += `<div class="btns"><button class="btn primary" data-act="ibcustom" data-v="${m.id}">Accept order</button><button class="btn ghost" data-act="ibno" data-v="${m.id}">Decline</button></div>`;
+    }
+    return card(head + body, 'msg');
+  }).join('');
+}
 function marketView() {
   const d = G.day(), ev = G.marketEvent(); let h = card(`<h3>This week</h3><p>${ev ? esc(ev.text) : 'Calm market.'}</p>`);
   h += `<div class="chips">${CATS.filter(c => c.id !== 'os').map(c => `<button class="cat ${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-v="${c.id}">${ico(c.id)}${c.label}</button>`).join('')}</div>`;
-  h += byCat(ui.cat === 'os' ? 'gpu' : ui.cat).map(p => { const hist = []; for (let i = 14; i >= 0; i--) hist.push(G.priceUSD(p.id, Math.max(0, d - i))); const ch = hist[14] - hist[0]; return `<article class="part"><div class="pinfo"><b>${esc(p.name)}</b><small class="muted">${ch >= 0 ? '▲' : '▼'} ${esc(G.fmt(Math.abs(ch)))} over 14 days</small></div><div class="pbuy ${ch > 0 ? 'bad' : 'good'}">${spark(hist)}<b>${esc(G.fmt(hist[14]))}</b></div></article>`; }).join('');
+  h += byCat(ui.cat === 'os' ? 'gpu' : ui.cat).map(p => { const hist = []; for (let i = 14; i >= 0; i--) hist.push(G.priceUSD(p.id, Math.max(0, d - i))); const ch = hist[14] - hist[0]; return `<article class="part"><div class="pinfo"><b>${esc(p.name)}</b><small class="muted">${ch >= 0 ? 'Up' : 'Down'} ${esc(G.fmt(Math.abs(ch)))} over 14 days</small></div><div class="pbuy ${ch > 0 ? 'bad' : 'good'}">${spark(hist)}<b>${esc(G.fmt(hist[14]))}</b></div></article>`; }).join('');
   return h;
 }
 function statsView() {
@@ -335,7 +385,6 @@ function settingsView() {
     <label class="field">Music track<select id="track">${audio.TRACK_LIST.map(t => `<option value="${t.id}" ${s.track === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>${toggle('Vibration', 'haptics', s.haptics, 'Haptic feedback on supported phones')}`)
     + card(`<h3>Display</h3><div class="row"><span>Currency</span><div class="seg tight"><button data-act="cur" data-v="USD" class="${s.cur === 'USD' ? 'on' : ''}">USD $</button><button data-act="cur" data-v="BDT" class="${s.cur === 'BDT' ? 'on' : ''}">BDT ৳</button></div></div><div class="row tg"><span>Accent colour</span><div class="swatches">${swatches}</div></div>${rangeRow('Interface size', 'scale', s.scale)}${toggle('Reduce motion', 'reduceMotion', s.reduceMotion, 'Fewer animations')}${toggle('Opening animation', 'intro', s.intro)}`)
     + card(`<h3>Gameplay</h3>${toggle('Ask before dangerous actions', 'confirm', s.confirm, 'Take apart, scrap, reset')}${toggle('Show hints', 'hints', s.hints, 'Getting-started checklist')}<button class="btn wide" data-act="howto">How to play</button>`)
-    + card(`<h3>Market prices</h3><p class="muted small">Part prices follow the real market and move a little every game day. They update by themselves; you can also update them now.</p><div class="row"><span class="muted small">Last update: ${f.updated ? new Date(f.updated).toLocaleDateString() : 'catalogue prices'}<br>1 USD = ${f.fx} BDT</span><button class="btn primary" data-act="prices">Update prices</button></div>`)
     + card(`<h3>Save data</h3><div class="btns"><button class="btn" data-act="export">Export</button><button class="btn" data-act="import">Import</button><button class="btn danger" data-act="reset">Reset game</button></div>`)
     + card(`<h3>About</h3><p class="muted small">Rigsmith ${APP_VERSION}. An original PC building and repair game. No ads. No purchases. Works offline.</p>`);
 }
@@ -350,8 +399,13 @@ function pickerSheet(slot) {
     let h = inst.length ? '<h4>Installed</h4>' + inst.map(u => { const p = G.invPart(u); return `<article class="part"><div class="pimg">${ico(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div><div class="pbuy"><button class="btn sm danger" data-act="unslot" data-slot="${slot}" data-id="${u}">Remove</button></div></article>`; }).join('') : '';
     const own = S.inv.filter(i => BY_ID[i.pid].cat === slot && !G.isInstalled(i.uid));
     h += '<h4>In your rack</h4>';
-    h += own.length ? own.map(i => { const p = G.partOf(i), r = fitReason(v, slot, p); return `<article class="part"><div class="pimg">${ico(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${Math.round(i.cond)}%</small>${r ? `<small class="bad">✗ ${esc(r)}</small>` : '<small class="good">✓ Fits</small>'}</div><div class="pbuy"><button class="btn primary sm" data-act="install" data-slot="${slot}" data-id="${i.uid}" ${r ? 'disabled' : ''}>Install</button></div></article>`; }).join('')
+    h += own.length ? own.map(i => { const p = G.partOf(i), r = fitReason(v, slot, p); return `<article class="part"><div class="pimg">${ico(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${Math.round(i.cond)}%</small>${r ? `<small class="bad">${esc(r)}</small>` : '<small class="good">Fits</small>'}</div><div class="pbuy"><button class="btn primary sm" data-act="install" data-slot="${slot}" data-id="${i.uid}" ${r ? 'disabled' : ''}>Install</button></div></article>`; }).join('')
       : `<p class="muted">You don't own any ${label.toLowerCase()} parts.</p><button class="btn primary wide" data-act="shopfor" data-v="${slot}">Open the shop</button>`;
+    const all = byCat(slot).map(p => ({ p, r: fitReason(v, slot, p) })).sort((x, y) => (!!x.r - !!y.r) || G.priceUSD(x.p.id) - G.priceUSD(y.p.id));
+    const q = (ui.qb && ui.qb.slot === slot ? ui.qb.q : '').toLowerCase(); const list = (q ? all.filter(x => x.p.name.toLowerCase().includes(q)) : all).slice(0, 12);
+    h += `<h4>Buy new</h4><input class="fld" id="qbq" placeholder="Search ${esc(label.toLowerCase())}" value="${esc(q)}" data-slot="${slot}">`;
+    h += list.length ? list.map(({ p, r }) => `<article class="part"><div class="pimg">${ico(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${r ? `<small class="bad">${esc(r)}</small>` : '<small class="good">Fits your build</small>'}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${r ? `<button class="btn sm" data-act="buy" data-id="${p.id}">Buy</button>` : `<button class="btn primary sm" data-act="buyinst" data-slot="${slot}" data-id="${p.id}">Buy &amp; fit</button>`}</div></article>`).join('') : '<p class="muted small">Nothing matches.</p>';
+    h += `<button class="btn wide" data-act="shopfor" data-v="${slot}">Open full shop</button>`;
     return h;
   });
 }
@@ -424,7 +478,7 @@ function infoSheet(pid) {
   openSheet(p.name, () => `<div class="row"><div><h3>${esc(G.fmt(G.priceUSD(pid)))}</h3><small class="muted">15-day price trend</small></div>${spark(hist, 120, 34)}</div>${cmp}<table class="fps">${rows.map(([k, x]) => `<tr><td>${esc(k)}</td><td>${esc(x)}</td></tr>`).join('')}</table><button class="btn primary wide" data-act="buy" data-id="${pid}">Buy</button>`);
 }
 async function runBoot() {
-  const S = G.get(), v = G.view(), ex = G.benchExtra(), r = boot(v, ex); S.build.powered = false; audio.play('power'); G.save(false);
+  const S = G.get(), v = G.view(), ex = G.benchExtra(), r = boot(v, ex); S.build.powered = false; audio.play('pcstart'); G.save(false);
   const install = r.ok && S.build.osOk !== v.os.id;
   const speed = v.drives.length ? Math.max(...v.drives.map(d => d.speed)) : 100;
   await bootScreen({ v, r, install, speed });
@@ -526,10 +580,12 @@ const SC = initScreens({ card, chip, bar, esc, ico, openSheet, ask, closeSheet, 
 const acts = {
   ...SC.acts, bios_: SC.biosSheet, biossheet: () => SC.biosSheet(),
   close: () => closeSheet(), yes: () => { const f = pendingYes; closeSheet(); if (f) f(); },
-  tab: e => go({ tab: e.v }), benchtab: e => go({ bench: e.v }), moretab: e => go({ more: e.v }), shopmode: e => go({ shop: e.v }),
+  tab: e => go(e.v === 'more' ? { tab: 'more', more: null } : { tab: e.v }), benchtab: e => go({ bench: e.v }), moretab: e => go({ tab: 'more', more: e.v || null }), opensettings: () => go({ tab: 'more', more: 'settings' }), openinbox: () => go({ tab: 'more', more: 'inbox' }), shopmode: e => go({ shop: e.v }),
+  ibtake: e => { IB.takeCounter(+e.v, e.u); render(); }, iboffer: e => { IB.offer(+e.v, e.u, +e.m); render(); }, ibno: e => { IB.decline(+e.v); render(); }, ibrec: e => { IB.recommend(+e.v, e.p); render(); }, ibcustom: e => { IB.acceptCustom(+e.v); render(); },
   goquests: () => go({ tab: 'more', more: 'quests' }),
-  cat: e => { ui.cat = e.v; render(); },
+  cat: e => { ui.cat = e.v; ui.lim = 40; render(); }, showmore: () => { ui.lim = (ui.lim || 40) + 40; render(); },
   shopfor: e => { closeSheet(); go({ tab: 'shop', shop: 'new', cat: e.v }); },
+  buyinst: e => { const n0 = G.get().inv.length; if (!G.buy(e.id)) return; const it = G.get().inv[G.get().inv.length - 1]; if (it && G.install(e.slot, it.uid) !== false) G.toast('Bought and installed', 'good'); else G.toast('Bought. It is in your rack', 'info'); if (G.get().build && MULTI.includes(e.slot)) paintSheet(); else closeSheet(); render(); },
   buy: e => { if (G.buy(e.id)) G.toast('Bought ' + BY_ID[e.id].name, 'good'); },
   info: e => infoSheet(e.id),
   buyused: e => { if (G.buyUsed(e.id)) G.toast('Bought used part', 'good'); },
@@ -563,7 +619,6 @@ const acts = {
   accent: e => { G.get().settings.accent = e.v; applySettings(); G.save(); },
   toggle: e => { const s = G.get().settings; s[e.v] = !s[e.v]; applySettings(); G.save(); },
   howto: () => howto(),
-  prices: async e => { G.toast('Checking prices…'); const r = await refreshPrices((i, n, name) => { const t = document.querySelector('.toast:last-child'); if (t) t.textContent = `Searching ${i}/${n}: ${name}`; }); G.toast(r.msg, r.ok ? 'good' : 'warn'); },
   export: () => textSheet('Export save', `<p class="muted small">Copy this text and keep it safe.</p><textarea readonly rows="8" class="ta" id="exp">${esc(G.exportSave())}</textarea>`, '<button class="btn primary wide" data-act="copy">Copy</button>'),
   copy: async () => { const t = document.getElementById('exp'); try { await navigator.clipboard.writeText(t.value); G.toast('Copied', 'good'); } catch { t.select(); } },
   import: () => textSheet('Import save', '<p class="muted small">Paste a saved game. This replaces your current progress.</p><textarea rows="8" class="ta" id="imp"></textarea>', '<button class="btn primary wide" data-act="doimport">Import</button>'),
@@ -587,9 +642,10 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'sort') { ui.sort = t.value; render(); }
   if (t.id === 'fit') { ui.fit = t.checked; render(); }
-  if (t.id === 'cardpay') { G.get().bank.pay = t.checked; G.save(); }
   if (t.dataset.bios) { SC.acts.bios({ k: t.dataset.bios, v: t.checked }); paintSheet(); }
   if (t.id === 'track') { G.get().settings.track = t.value; applySettings(); G.save(); }
   if (t.dataset && t.dataset.oc) { G.save(false); paintSheet(); render(); }
   if (t.dataset && t.dataset.set) { applySettings(); G.save(); }
 });
+
+document.addEventListener('change', e => { const t = e.target; if (t && t.id === 'qbq') { ui.qb = { slot: t.dataset.slot, q: t.value }; paintSheet(); } });

@@ -49,9 +49,9 @@ assert.equal(await page.evaluate(() => __rigsmith.get().stats.repaired), 1);
 // v1.3: bank, black market, AI lab, contracts, BIOS, boot screen
 await page.evaluate(() => { const G = __rigsmith; G.get().money = 9000; G.get().xp = 3000; G.save(); });
 for (const [t, ok] of [['bank', '.bcard'], ['contracts', '.card'], ['ai', '.smith, .card'], ['black', '.part, .card']]) { await click('.tabs [data-v=more]'); await click(`[data-act=moretab][data-v=${t}]`); await page.waitForSelector(ok); await shot('10-' + t); }
-await click('[data-act=moretab][data-v=bank]'); await click('[data-act=cardapply][data-id=volt]'); await click('[data-act=loan][data-id=micro]'); await click('.sheet-card [data-act=yes]');
+await click('.tabs [data-v=more]'); await click('[data-act=moretab][data-v=bank]'); await click('[data-act=cardapply][data-id=volt]'); await click('[data-act=loan][data-id=micro]'); await click('.sheet-card [data-act=yes]');
 const bk = await page.evaluate(() => { const b = __rigsmith.get().bank; return [b.cards.length, b.loans.length]; }); assert.deepEqual(bk, [1, 1], 'card + loan');
-await click('[data-act=repay][data-v=all]'); assert.equal(await page.evaluate(() => __rigsmith.get().bank.loans.length), 0, 'loan repaid');
+await click('[data-act=repay]'); await page.waitForSelector('#amtin'); await page.click('[data-act=amtmax]'); await click('[data-act=amtok]'); assert.equal(await page.evaluate(() => __rigsmith.get().bank.loans.length), 0, 'loan repaid');
 await click('.tabs [data-v=more]'); await click('[data-act=moretab][data-v=black]'); const mb0 = await money(); await click("[data-act=bmbuy]"); assert.ok(await money() < mb0, 'black market purchase');
 await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=build]'); await click('[data-act=biossheet]'); await page.waitForSelector('[data-bios=xmp]'); await page.locator('[data-bios=xmp]').check(); await click('.sheet-card [data-act=close].btn');
 assert.ok(await page.evaluate(() => __rigsmith.get().build.bios.xmp), 'xmp on');
@@ -60,10 +60,10 @@ await click('[data-act=power]'); await page.waitForSelector('.mon'); await page.
 const mg = await page.evaluate(async () => { const m = await import('./js/minigames.js'); const out = []; for (const k of ['playCables', 'playPaste', 'playScrews', 'playDust']) { const p = m[k](); await new Promise(r => setTimeout(r, 150)); out.push(m.miniOpen()); m.cancelMini(); await p; } return out; });
 assert.deepEqual(mg, [true, true, true, true], 'mini-games open');
 // tabs render
-for (const [t, s] of [['more', 'inv'], ['more', 'up'], ['more', 'market'], ['more', 'stats'], ['more', 'settings']]) { await click(`.tabs [data-v=${t}]`); await click(`[data-act=moretab][data-v=${s}]`); await page.waitForTimeout(100); await shot('09-more-' + s); }
-// settings: currency + feed
-await click('[data-act=cur][data-v=BDT]'); await page.waitForFunction(() => document.querySelector('.money').innerText.includes('৳'));
-await click('[data-act=prices]'); await page.waitForTimeout(500); assert.ok(!(await page.locator('.sheet-card, #app').first().innerText()).toLowerCase().includes('github'), 'no github link in settings');
+for (const [t, s] of [['more', 'inv'], ['more', 'up'], ['more', 'market'], ['more', 'stats'], ['more', 'news']]) { await click(`.tabs [data-v=${t}]`); await click(`[data-act=moretab][data-v=${s}]`); await page.waitForTimeout(100); await shot('09-more-' + s); }
+// settings: currency
+await click('[data-act=opensettings]'); await click('[data-act=cur][data-v=BDT]'); await page.waitForFunction(() => document.querySelector('.money').innerText.includes('৳'));
+await page.waitForTimeout(300); assert.ok(!(await page.locator('.sheet-card, #app').first().innerText()).toLowerCase().includes('github'), 'no github link in settings');
 // v1.2: zoomable workbench and tap-a-part details
 await page.evaluate(() => { const G = __rigsmith; G.get().money = 50000; for (const [slot, pid] of [['case', 'case:budget'], ['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600']]) { G.buy(pid); const it = G.get().inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid)) throw new Error('setup ' + pid); } });
 await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=build]'); await page.waitForSelector('#rigwrap');
@@ -89,14 +89,14 @@ await page.waitForFunction(() => document.querySelector('.tabs .on span').textCo
 await back(); await page.waitForSelector('.toast:has-text("again to exit")', { timeout: 3000 });
 assert.ok(page.url().startsWith('http://127.0.0.1'), 'still in the app');
 // settings: accent, volume, toggles
-await click('.tabs [data-v=more]'); await click('[data-act=moretab][data-v=settings]');
+await click('[data-act=opensettings]');
 await click('[data-act=accent][data-v=cyan]'); assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#35d0ff');
 await click('[data-act=toggle][data-v=music]'); assert.equal(await page.evaluate(() => __rigsmith.get().settings.music), false);
 await page.evaluate(() => { const r = document.querySelector('[data-set=musicVol]'); r.value = 20; r.dispatchEvent(new Event('input', { bubbles: true })); });
 assert.equal(await page.evaluate(() => __rigsmith.get().settings.musicVol), 0.2);
 await shot('10-settings');
 // new features render: quests, hall, used market, tune sheet
-for (const t of ['quests', 'hall', 'up']) { await click(`[data-act=moretab][data-v=${t}]`); await page.waitForTimeout(100); }
+for (const t of ['quests', 'hall', 'up']) { await click('.tabs [data-v=more]'); await click(`[data-act=moretab][data-v=${t}]`); await page.waitForTimeout(100); }
 await click('.tabs [data-v=shop]'); await click('[data-act=shopmode][data-v=used]'); await page.waitForSelector('[data-act=buyused]'); await shot('11-used');
 await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=build]'); await click('[data-act=finish]'); await page.waitForSelector('[data-act=tune]'); await shot('12-finish'); await click('.sheet-card [data-act=close]');
 // minigame cancels with back

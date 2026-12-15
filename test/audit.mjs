@@ -33,6 +33,6 @@ for (const t of ['home', 'orders', 'bench']) { await tabs[t](); await crawl(t, t
 const rep = async () => { await goTab('bench'); await page.click('[data-act=benchtab][data-v=repair]'); }; await rep(); await crawl('repair', rep);
 for (const c of ['cpu', 'mobo', 'ram', 'gpu', 'psu', 'drive', 'cooler', 'case', 'fan', 'net', 'rgb', 'paste', 'os']) { const r = async () => { await goTab('shop'); await page.click('[data-act=shopmode][data-v=new]'); await page.click(`[data-act=cat][data-v=${c}]`); }; await r(); await crawl('shop-' + c, r); }
 const ru = async () => { await goTab('shop'); await page.click('[data-act=shopmode][data-v=used]'); }; await ru(); await crawl('used', ru);
-for (const t of ['inv', 'up', 'quests', 'hall', 'market', 'stats', 'settings', 'bank', 'contracts', 'ai', 'black']) { const r = async () => { await goTab('more'); await page.click(`[data-act=moretab][data-v=${t}]`); }; await r(); await crawl('more-' + t, r); }
+for (const t of ['inv', 'up', 'quests', 'hall', 'market', 'stats', 'news', 'inbox', 'settings', 'bank', 'contracts', 'ai', 'black']) { const r = async () => { await goTab('more'); await page.click(t === 'settings' ? '[data-act=opensettings]' : t === 'inbox' ? '[data-act=openinbox]' : `[data-act=moretab][data-v=${t}]`); }; await r(); await crawl('more-' + t, r); }
 console.log('buttons pressed:', pressed); console.log('errors:', errs.length ? [...new Set(errs)] : 'none');
 await b.close(); if (errs.length) process.exit(1);

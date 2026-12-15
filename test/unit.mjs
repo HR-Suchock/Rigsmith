@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { PARTS, BY_ID, TIERS } from '../www/js/parts.js';
 import { fitReason, invalidSlots } from '../www/js/compat.js';
 import { benchmark, boot } from '../www/js/sim.js';
-import { extractPrices, pickPrice, parseFx } from '../www/js/pricing-core.js';
 const g = id => (id ? BY_ID[id] : null);
 const view = t => ({ case: g(t.case), mobo: g(t.mobo), cpu: g(t.cpu), cooler: g(t.cooler), gpu: g(t.gpu), psu: g(t.psu), ram: t.ram.map(g), drives: t.drives.map(g), fans: (t.fans || []).map(g), net: g(t.net), rgb: g(t.rgb), os: g(t.os) });
 for (let i = 1; i < TIERS.length; i++) { const v = view(TIERS[i]); assert.equal(invalidSlots(v).length, 0, 'tier ' + i + ' valid'); assert.equal(benchmark(v, { pasteQ: 0.9 }).outcome, 'stable', 'tier ' + i + ' stable'); }
@@ -18,10 +17,6 @@ assert.equal(boot({ ...v, cooler: null }).failure.code, 'NOCOOL');
 assert.equal(boot({ ...v, gpu: null }).failure.code, 'NOGPU');
 assert.equal(benchmark(v, { oc: { cpu: 0.15, gpu: 0 }, lotCpu: 0, pasteQ: 1 }).outcome, 'burnout');
 assert.equal(benchmark(v, { oc: { cpu: 0.05, gpu: 0 }, lotCpu: 0, pasteQ: 1 }).outcome, 'crash');
-assert.deepEqual(extractPrices('only $2 and $7,000 and $249.99 and $1,199'), [249.99, 1199]);
-assert.equal(pickPrice(300, [290, 310, 5000]), 300);
-assert.equal(pickPrice(300, [290]), null, 'one sample is not enough');
-assert.equal(parseFx('1 US Dollar = 122.4 Bangladeshi Taka'), 122.4);
 // v1.1: OS, dead parts, fans, wifi, style
 assert.equal(boot({ ...v, os: null }).failure.code, 'NOOS');
 assert.equal(boot({ ...v, drives: v.drives.map(d => ({ ...d, bad: true })) }).failure.code, 'DEAD');
@@ -32,3 +27,12 @@ const linux = PARTS.find(p => p.cat === 'os' && !p.win), win = PARTS.find(p => p
 const fpsOf = o => { const r = benchmark({ ...v, os: o }, { pasteQ: 0.9 }); const k = Object.keys(r.fps)[0]; return r.fps[k][1080]; };
 assert.ok(fpsOf(linux) < fpsOf(win), 'Linux runs Windows-only games slower');
 console.log('unit tests passed:', PARTS.length, 'parts,', TIERS.length - 1, 'tiers');
+// market: deterministic, bounded, launches hide until released
+import * as MK from '../www/js/market.js';
+import { PARTS as _P, released as _rel, setClock as _sc } from '../www/js/parts.js';
+MK.setSeed(7); const gpu = _P.find(p => p.cat === 'gpu' && !p.future);
+for (let d = 0; d < 400; d += 7) { const m = MK.mult(gpu.id, d); assert.ok(m > 0.6 && m < 1.9, 'mult in range ' + m); assert.equal(m, MK.mult(gpu.id, d), 'deterministic'); }
+assert.ok(MK.newsFeed(120, 30).length > 5, 'news exists');
+const fut = _P.filter(p => p.future); assert.ok(fut.length >= 25, 'future products');
+_sc(() => 0); assert.ok(fut.every(p => !_rel(p)), 'future parts hidden at day 0'); _sc(() => 999); assert.ok(fut.every(p => _rel(p)), 'all launched by day 999');
+console.log('market ok', fut.length, 'future parts,', _P.length, 'total');

@@ -3,14 +3,12 @@
 An original PC building and repair game for Android. Build PCs for customers, diagnose and fix broken ones,
 benchmark and overclock, run a workshop. **No ads. No purchases. Works offline.**
 
-Prices of every part follow the real market: a GitHub workflow searches **DuckDuckGo** every two days and
-publishes `www/data/prices.json`; the app downloads it (and falls back to bundled prices offline).
+Prices run on an in-game market simulation: demand waves, events with real-world causes (AI demand, wars, tariffs, recessions, factory accidents), a news feed, and new products that launch over time. Everything works offline and nothing is fetched from the internet.
 
 ## Get the APK (no Android Studio needed)
-1. Create a new GitHub repository and push this folder to it (`main` branch).
-2. Open the **Actions** tab, enable workflows, and run **Build Android APK** (it also runs on every push).
-3. When it finishes (about 6 minutes), download **Rigsmith.apk** from the repo's **Releases** page (tag `latest`) or from the run's artifacts.
-4. Run **Update live prices (DuckDuckGo)** once from the Actions tab to fetch real prices right away. It then repeats every 2 days.
+1. Create a new GitHub repository and push this folder to it (`main` branch). Pushing does **not** start a build.
+2. Open the **Actions** tab, choose **Build Android APK**, press **Run workflow**.
+3. When it finishes (about 6 minutes), open the run and download the **Rigsmith-apk** artifact. No release is created.
 
 The build injects your repository's own price-feed URL into the app, so nothing needs configuring.
 
@@ -24,9 +22,8 @@ Add repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` (= `r
 ## Run in a browser
 ```bash
 npm run serve        # http://localhost:8080
-npm test             # engine + price-parser unit tests
+npm test             # engine and market unit tests
 npm run test:e2e     # Playwright click-through (needs: npm i -D playwright, and `npm run serve` on :8099 or URL=...)
-npm run prices       # run the DuckDuckGo updater locally (use --limit 5 --dry to try it)
 ```
 
 ## How the game works
@@ -43,10 +40,10 @@ npm run prices       # run the DuckDuckGo updater locally (use --limit 5 --dry t
 
 ## Layout
 `www/` game (plain ES modules) · `www/js/parts.js` catalogue · `compat.js` + `sim.js` engine · `state.js` economy/jobs ·
-`pricing-core.js` shared with `tools/update-prices.mjs` · `.github/workflows/` APK build, price refresh, tests · `replica/` planning notes.
+`market.js` price events and news · `inbox.js` customer mail · `.github/workflows/` APK build, tests (both manual) · `replica/` planning notes.
 
 ## Notes
-Part names are real product names used only to identify items and search prices. Art, code, text and sounds are original.
+Part names are real product names used only to identify items. Art, code, text and sounds are original.
 Free to change: edit files under `www/`, push, and the APK rebuilds.
 
 ## v1.3
