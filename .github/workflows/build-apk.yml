@@ -1,13 +1,12 @@
 name: Build Android APK
 
+# Runs only when you start it: Actions tab > Build Android APK > Run workflow.
+# The APK is attached to the run as the "Rigsmith-apk" artifact. Nothing is released or published.
 on:
-  push:
-    branches: [main, master]
-    paths-ignore: ['www/data/prices.json']   # price refreshes do not need a new APK
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   apk:
@@ -30,12 +29,6 @@ jobs:
 
       - name: Unit tests
         run: npm test
-
-      - name: Point the app at this repository's live price feed
-        run: |
-          URL="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.repository.default_branch }}/www/data/prices.json"
-          sed -i "s|__FEED_URL__|$URL|" www/js/config.js
-          grep FEED www/js/config.js
 
       - name: Create Android project and app icons
         run: |
@@ -91,10 +84,3 @@ jobs:
         with:
           name: Rigsmith-apk
           path: Rigsmith.apk
-
-      - name: Publish as the latest release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest Rigsmith.apk --title "Rigsmith (build ${{ github.run_number }})" --notes "Direct APK download. Built from ${{ github.sha }}."

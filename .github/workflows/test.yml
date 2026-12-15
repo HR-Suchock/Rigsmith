@@ -1,8 +1,7 @@
 name: Tests
+# Manual only: Actions tab > Tests > Run workflow.
 on:
-  pull_request:
-  push:
-    branches-ignore: [main, master]
+  workflow_dispatch:
 jobs:
   unit:
     runs-on: ubuntu-latest
