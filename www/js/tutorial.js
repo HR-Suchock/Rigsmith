@@ -22,7 +22,7 @@ const STEPS = () => [
   { text: "Hi, I'm Ren. I'll show you how the shop works. It takes one minute.", tab: 'home' },
   { text: 'This is your cash. Level, day and clock sit beside it. Mail brings customers, the gear opens settings.', target: '.hud', tab: 'home' },
   { text: 'Customers post orders here. Accept one to see what they need.', target: '.tabs [data-v=orders]', tab: 'orders' },
-  { text: 'Every order shows its pay and a parts limit. Spend more than the limit and you lose your profit.', target: '#main .card', tab: 'orders' },
+  { text: 'The amount on an order is what the customer pays, and also your parts budget. On the bench a bar shows how much is spent and how much is left.', target: '#main .card', tab: 'orders' },
   { text: 'The shop sells parts. Prices change with the news. Green means it fits your build.', target: '.tabs [data-v=shop]', tab: 'shop' },
   { text: 'This is the bench. Tap any dashed part, or tap an area of the board like RAM, M.2 or beside the CPU, to add a part.', target: '#rigwrap', tab: 'bench' },
   { text: 'Pinch or use the buttons to zoom. The small lights on the board turn green when the CPU, memory and graphics are found.', target: '#rigwrap', tab: 'bench' },
@@ -60,7 +60,17 @@ function show() {
 export function start() { steps = STEPS(); idx = 0; show(); }
 export function finish(done) { clearTimeout(timer); const el = root(); if (el) el.remove(); idx = -1; if (done) { G.get().tutDone = true; G.save(false); nav('home'); } }
 export const active = () => idx >= 0;
+// While the tutorial is open the overlay covers the screen, and every other tap, drag, key or scroll is swallowed.
+// Only the Next and Skip buttons (and the back button, which skips) get through.
+const inside = e => { const t = e.target; return t && t.closest && t.closest('.tutbox'); };
+for (const ev of ['pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend', 'mousedown', 'mouseup', 'dblclick', 'contextmenu', 'wheel'])
+  document.addEventListener(ev, e => { if (active() && !inside(e)) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); } }, { capture: true, passive: false });
+document.addEventListener('keydown', e => {
+  if (!active() || inside(e)) return;
+  e.stopPropagation(); if (e.key === 'Escape') finish(true); else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const b = document.querySelector('#tut [data-tut=next]'); if (b) b.focus({ preventScroll: true }); } else if (e.key === 'Tab') { e.preventDefault(); const b = document.querySelector('#tut [data-tut=next]'); if (b) b.focus({ preventScroll: true }); } else e.preventDefault();
+}, true);
 document.addEventListener('click', e => {
+  if (active() && !inside(e)) { e.stopPropagation(); e.preventDefault(); return; }
   const b = e.target.closest && e.target.closest('[data-tut]'); if (!b) return;
   e.stopPropagation(); if (b.dataset.tut === 'skip') finish(true); else { idx++; show(); }
 }, true);

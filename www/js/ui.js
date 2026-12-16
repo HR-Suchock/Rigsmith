@@ -135,6 +135,7 @@ document.addEventListener('wheel', e => { const w = e.target.closest && e.target
 let fresh = false;
 function go(patch) { if ('tab' in patch || 'more' in patch) fresh = true; navStack.push(snap()); if (navStack.length > 30) navStack.shift(); Object.assign(ui, patch); render(); }
 export function back() {
+  if (TUT.active()) { TUT.finish(true); return true; }
   if (introActive()) { skipIntro(); return true; }
   if (cancelBoot()) return true;
   if (miniOpen()) { cancelMini(); return true; }
@@ -201,7 +202,7 @@ function homeView() {
   const S = G.get(), j = G.activeJob(), ev = G.marketEvent(), steps = G.guideSteps(), doneN = steps.filter(x => x[1]).length;
   let h = homeHero();
   if (S.settings.hints && doneN < steps.length) h += card(`<div class="row"><h3>Getting started</h3><small>${doneN}/${steps.length}</small></div>${bar(doneN / steps.length * 100)}<ul class="check">${steps.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ico(ok ? 'check' : 'x')}${esc(l)}</li>`).join('')}</ul>`, 'hero');
-  if (j) h += card(`<div class="row"><div><h3>Current order</h3><p><b>${esc(j.title)}</b> for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}${j.budget ? chip('Limit ' + G.fmt0(j.budget)) : ''}</div><button class="btn primary wide" data-act="tab" data-v="bench">${j.kind === 'repair' ? 'Open repair desk' : 'Go to the bench'}</button>`);
+  if (j) h += card(`<div class="row"><div><h3>Current order</h3><p><b>${esc(j.title)}</b> for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><button class="btn primary wide" data-act="tab" data-v="bench">${j.kind === 'repair' ? 'Open repair desk' : 'Go to the bench'}</button>`);
   else h += card(`<h3>No active order</h3><p class="muted">${S.jobs.length} customers are waiting.</p><button class="btn primary wide" data-act="tab" data-v="orders">Browse orders</button>`);
   if (G.dailyReady()) h += card(`<div class="row"><div><h3>Daily bonus ready</h3><p class="muted">Streak: day ${Math.min(7, S.daily.streak + 1)}</p></div><button class="btn gold" data-act="daily">Claim</button></div>`);
   const qd = G.questsDone(); h += card(`<div class="row"><div><h3>Daily quests</h3><p class="muted small">${S.quests.list.filter(q => q.claimed).length}/3 claimed${qd ? ' · ' + qd + ' ready!' : ''}</p></div><button class="btn" data-act="goquests">Open</button></div>`);
@@ -218,7 +219,7 @@ function orderCard(j, active) {
   if (j.kind === 'build') { const r = j.req; reqs = `<ul class="reqs"><li>CPU ≥ ${r.cpu}</li><li>GPU ≥ ${r.gpu}</li><li>${r.ram} GB RAM</li><li>${gb(r.storage)} SSD</li>${r.win ? '<li>Windows</li>' : ''}${r.wifi ? '<li>Wi-Fi</li>' : ''}${r.style ? '<li>Style ≥ ' + r.style + '</li>' : ''}</ul>`; }
   else reqs = `<p class="muted">Symptom: ${esc(j.brief)}</p>`;
   const tags = (j.vip ? chip('VIP', 'gold') : '') + (j.urgent ? chip('Hurry', 'warn') : '');
-  return card(`<div class="row"><div><h3>${esc(j.title)} ${tags}</h3><p class="muted small">${esc(j.client)} · ${esc(j.persona)}</p></div><div class="right">${chip(G.fmt0(j.pay), 'gold')}${j.budget ? chip('Limit ' + G.fmt0(j.budget)) : ''}<small class="muted">${j.kind === 'repair' ? 'Repair' : 'Build'} · T${j.tier}</small></div></div>${reqs}<div class="row"><small class="muted">${active ? 'In progress' : left + ' day' + (left === 1 ? '' : 's') + ' left'} · +${j.xp} XP</small>${active ? `<button class="btn" data-act="drop">Drop</button>` : `<button class="btn primary" data-act="accept" data-id="${j.id}" ${S.activeId ? 'disabled' : ''}>Accept</button>`}</div>`, active ? 'active' : '');
+  return card(`<div class="row"><div><h3>${esc(j.title)} ${tags}</h3><p class="muted small">${esc(j.client)} · ${esc(j.persona)}</p></div><div class="right">${chip(G.fmt0(j.pay), 'gold')}<small class="muted">${j.kind === 'repair' ? 'Repair' : 'Build'} · T${j.tier}</small>${G.isBig(j) ? '<small class="good">Part paid upfront</small>' : ''}</div></div>${reqs}<div class="row"><small class="muted">${active ? 'In progress' : left + ' day' + (left === 1 ? '' : 's') + ' left'} · +${j.xp} XP</small>${active ? `<button class="btn" data-act="drop">Drop</button>` : `<button class="btn primary" data-act="accept" data-id="${j.id}" ${S.activeId ? 'disabled' : ''}>Accept</button>`}</div>`, active ? 'active' : '');
 }
 function ordersView() {
   const S = G.get(), a = G.activeJob(); G.ensureJobs();
@@ -248,6 +249,10 @@ function benchView() {
   const seg = `<div class="seg">${[['build', 'Build'], ['repair', 'Repair desk']].map(([k, l]) => `<button data-act="benchtab" data-v="${k}" class="${ui.bench === k ? 'on' : ''}">${l}${k === 'repair' && G.activeJob() && G.activeJob().kind === 'repair' ? ' •' : ''}</button>`).join('')}</div>`;
   return seg + (ui.bench === 'repair' ? repairView() : buildView());
 }
+function budgetBar(j, v) {
+  const c = G.buildCost(v), pay = j.pay, pct = Math.min(100, c / pay * 100), over = c > pay, cls = over ? 'bad' : pct > 85 ? 'warn' : '';
+  return `<div class="budget ${cls}"><div class="row"><small class="muted">Parts budget</small><b>${esc(G.fmt0(c))} <span class="muted">of ${esc(G.fmt0(pay))}</span></b></div><div class="bbar" role="progressbar" aria-valuemin="0" aria-valuemax="${pay}" aria-valuenow="${Math.round(c)}"><i style="width:${pct}%"></i></div><div class="row"><small class="${over ? 'bad' : 'muted'}">${over ? esc(G.fmt0(c - pay)) + ' over budget' : esc(G.fmt0(pay - c)) + ' left'}</small><small class="muted">${j.advance ? 'Paid upfront ' + esc(G.fmt0(j.advance)) : ''}</small></div>${!j.advance && !j.asked ? '<button class="btn sm wide" data-act="advance">Ask for money upfront</button>' : ''}</div>`;
+}
 function buildView() {
   const S = G.get(), b = S.build, v = G.view(), j = G.activeJob();
   const ex = G.benchExtra(), t = thermals(v, ex), draw = G.buildDraw();
@@ -255,7 +260,7 @@ function buildView() {
   if (j && j.kind === 'build') {
     const bm = benchmark(v, ex), c = G.checkReq(j, v, bm);
     const met = c.rows.filter(r => r[1]).length, tot = c.rows.length;
-    h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}${j.budget ? chip('Limit ' + G.fmt0(j.budget)) : ''}</div><div class="reqhead"><span>${met} of ${tot} requirements met</span><div class="segbar">${c.rows.map(r => `<i class="${r[1] ? 'on' : ''}"></i>`).join('')}</div></div><ul class="reqgrid">${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}"><span class="dot">${ico(ok ? 'check' : 'x')}</span><span>${esc(l)}</span></li>`).join('')}</ul>`, 'active reqcard');
+    h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><div class="reqhead"><span>${met} of ${tot} requirements met</span><div class="segbar">${c.rows.map(r => `<i class="${r[1] ? 'on' : ''}"></i>`).join('')}</div></div><ul class="reqgrid">${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}"><span class="dot">${ico(ok ? 'check' : 'x')}</span><span>${esc(l)}</span></li>`).join('')}</ul>${budgetBar(j, v)}`, 'active reqcard');
   }
   h += `<div class="rigwrap ${Z.k > 1.01 ? 'zoomed' : ''}" id="rigwrap"><div class="stage" id="stage">${renderRig(v, { powered: b.powered, dust: b.dust, rgbColor: b.look.rgb, asm: G.asmOf(b) })}</div>${zoomControls()}</div><p class="hint">Tap any part to inspect it. Pinch or use + / − to zoom, drag to move.</p>`;
   h += `<div class="stats"><div><small>Draw</small><b>${draw} W</b></div><div><small>PSU</small><b class="${v.psu && v.psu.watts < draw ? 'bad' : ''}">${v.psu ? v.psu.watts + ' W' : '–'}</b></div><div><small>Temp °C</small><b class="${t.cpu > 90 || t.gpu > 90 ? 'bad' : ''}">${v.cpu ? t.cpu : '–'} / ${v.gpu ? t.gpu : '–'}</b></div><div><small>RAM</small><b>${totalRam(v) || '–'} GB</b></div><div><small>Style</small><b>${styleScore(v).toFixed(1)}</b></div></div>`;
@@ -269,14 +274,51 @@ const TOOL_MINI = { screws: 'Mini-game', dust: 'Mini-game', paste: 'Mini-game', 
 function repairView() {
   const j = G.activeJob();
   if (!j || j.kind !== 'repair') return card('<h3>No repair job</h3><p class="muted">Accept a repair order, then bring the PC here to diagnose it.</p><button class="btn primary wide" data-act="tab" data-v="orders">Browse orders</button>');
-  const S = G.get(), v = G.repairPC(j), L = S.up.tool;
-  const o = { dust: j.fault === 'dust' ? 1 : 0.08, tilt: j.fault === 'gpu_unseated', deadFan: j.fault === 'fan_dead', deadPsu: j.fault === 'psu_dead', powered: false };
-  let h = card(`<div class="row"><div><h3>${esc(j.client)}'s PC ${j.urgent ? chip('Hurry', 'warn') : ''}</h3><p class="muted small">${esc(j.persona)} · repair</p></div>${chip(G.fmt0(j.pay), 'gold')}${j.budget ? chip('Limit ' + G.fmt0(j.budget)) : ''}</div><p>${esc(j.brief)}</p>`, 'active');
-  h += `<div class="rigwrap">${renderRig(v, o)}</div>`;
+  const S = G.get(), v = G.repairPC(j), L = S.up.tool, fx = !!j.rep.fixed;
+  const o = { dust: !fx && j.fault === 'dust' ? 1 : 0.08, tilt: !fx && j.fault === 'gpu_unseated', deadFan: !fx && j.fault === 'fan_dead', deadPsu: !fx && j.fault === 'psu_dead', powered: fx && !!j.rep.tested, asm: { screws: true, cables: !(!fx && j.fault === 'loose_cables'), paste: true } };
+  let h = card(`<div class="row"><div><h3>${esc(j.client)}'s PC ${j.urgent ? chip('Hurry', 'warn') : ''}</h3><p class="muted small">${esc(j.persona)} · repair</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><p>${esc(j.brief)}</p>`, 'active');
+  h += `<div class="rigwrap ${Z.k > 1.01 ? 'zoomed' : ''}" id="rigwrap" data-repair="1"><div class="stage" id="stage">${renderRig(v, o)}</div>${zoomControls()}</div><p class="hint">Tap a part to work on it. Pinch or use + / − to zoom.</p>`;
+  h += `<div class="powerrow"><button class="pwr ${o.powered ? 'on' : ''}" data-act="rpower" aria-label="Power on to test"><span class="pring"></span>${ico('power')}</button><div><b>${fx ? (j.rep.tested ? 'Checked and running' : 'Repaired. Power on to check') : 'Power on to test'}</b><small class="muted">${fx ? 'Make sure it works before you hand it back' : 'See how the PC behaves right now'}</small></div></div>`;
+  if (fx && j.rep.tested) h += `<button class="btn gold wide" data-act="rreturn">Return the PC to ${esc(j.client)}</button>`;
   h += `<h3 class="sec">Diagnose <small class="muted">${j.rep.clues.length} test(s) · ${j.rep.wrong} wrong fix(es)</small></h3><p class="muted small">Fewer tests and no wrong fixes earn more stars.</p><div class="tools">`;
   h += G.TOOLS.map(t => { const lock = t.lvl > L, used = j.rep.used[t.id]; const clue = j.rep.clues.find(c => c.tool === t.id); return `<button class="tool ${used ? 'used' : ''}" data-act="tool" data-id="${t.id}" ${lock || used ? 'disabled' : ''}>${lock ? ico('lock') : ''}<b>${t.name}</b><small>${lock ? 'Needs toolkit upgrade ' + t.lvl : used ? esc(clue.text) : esc(t.desc)}</small></button>`; }).join('') + '</div>';
   h += `<h3 class="sec">Fix it</h3><div class="slots">${G.REPAIR_ACTIONS.map(a => `<div class="slot on" data-act="fix" data-id="${a.id}" tabindex="0" role="button"><div><b>${esc(a.label)}</b><small>${a.cat ? 'Uses a part' : a.mini ? TOOL_MINI[a.mini] : 'Free'}</small></div><span>›</span></div>`).join('')}</div>`;
   return h;
+}
+// Tap a part on the repair rig: see it and pick what to do with it. Uses the same fixes as the list below.
+const SLOT_FIX = { gpu: ['reseat'], cpu: ['paste'], cooler: ['paste', 'cooler'], mobo: ['cmos', 'bios'], psu: ['psu', 'cables'], ram: ['ram'], drive: ['drive', 'os', 'cables'], net: ['net'], case: ['clean', 'cables'], fan: ['clean'], os: ['os'], rgb: [] };
+function repairPartSheet(slot) {
+  const j = G.activeJob(); if (!j || j.kind !== 'repair') return;
+  openSheet(LABEL[slot] || 'Part', () => {
+    const v = G.repairPC(j), p = slot === 'ram' ? v.ram[0] : slot === 'drive' ? v.drives[0] : slot === 'fan' ? (v.fans || [])[0] : v[slot];
+    const acts = (SLOT_FIX[slot] || []).map(id => G.REPAIR_ACTIONS.find(a => a.id === id)).filter(Boolean);
+    let h = p ? `<article class="pd"><div class="pd-head"><div class="pimg">${ico(slot)}</div><div class="pd-title"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div></div></article>` : `<p class="muted">Nothing is fitted here.</p>`;
+    h += j.rep.fixed ? '<p class="muted small">This PC is already repaired. Power it on to check it.</p>' : '<h4>What do you want to do?</h4>';
+    if (!j.rep.fixed) h += acts.length ? `<div class="slots">${acts.map(a => `<div class="slot on" data-act="fix" data-id="${a.id}" tabindex="0" role="button"><div><b>${esc(a.label)}</b><small>${a.cat ? 'Buy new or use a part from your rack' : a.mini ? 'Mini-game' : 'Free'}</small></div><span>›</span></div>`).join('')}</div>` : '<p class="muted small">Nothing to fix on this part.</p>';
+    if (p) h += `<button class="btn wide" data-act="info" data-id="${p.id}">Market &amp; specs</button>`;
+    return h;
+  });
+}
+const FAULT_BOOT = {
+  gpu_unseated: { patch: v => ({ ...v, gpu: null, cpu: { ...v.cpu, igpu: false } }) }, ram_fault: { patch: v => ({ ...v, ram: [] }) },
+  psu_dead: { f: { code: 'NOPSU', title: 'Completely dead', hint: 'No lights and no fan. The power supply gives no power.' } },
+  ssd_fail: { f: { code: 'NODRIVE', title: 'No boot device', hint: 'The drive is not detected.' } },
+  os_corrupt: { f: { code: 'DEAD', title: 'Blue screen loop', hint: 'It reaches the logo, then blue-screens again and again.' } },
+  dust: { f: { code: 'POSTERR', title: 'CPU over temperature', hint: 'The fans roar at full speed and the CPU hits 96 °C. Dust traps the heat.' } },
+  dry_paste: { f: { code: 'POSTERR', title: 'CPU over temperature', hint: 'The CPU reaches 99 °C within a minute. The cooler has poor contact.' } },
+  fan_dead: { f: { code: 'POSTERR', title: 'CPU fan error', hint: 'The cooler fan is not spinning. Shutting down to protect the chip.' } },
+  cmos: { f: { code: 'POSTERR', title: 'CMOS checksum error', hint: 'BIOS settings were lost and the clock was reset.' } },
+  loose_cables: { f: { code: 'POSTERR', title: 'Drive link lost', hint: 'A SATA cable is loose. The drive drops out when the case is bumped.' } },
+  bios_old: { f: { code: 'POSTERR', title: 'CPU not recognised', hint: 'The BIOS is too old for this processor.' } },
+  net_dead: { f: { code: 'POSTERR', title: 'Wi-Fi adapter not found', hint: 'The PC starts, but the wireless card is dead.' } },
+};
+async function runRepairBoot() {
+  const j = G.activeJob(); if (!j || j.kind !== 'repair') return;
+  let v = G.repairPC(j), r = { ok: true }; audio.play('pcstart');
+  if (!j.rep.fixed) { const fb = FAULT_BOOT[j.fault] || {}; if (fb.patch) { v = fb.patch(v); r = { ok: false, failure: { code: 'NOGPU', title: 'Fault', hint: '' } }; } if (fb.f) r = { ok: false, failure: fb.f }; if (fb.patch && j.fault === 'ram_fault') r.failure.code = 'NORAM'; }
+  await bootScreen({ v, r, install: false, speed: 500 });
+  if (r.ok) { G.testRepair(); G.sfx('success'); } else G.sfx('crash');
+  render();
 }
 
 // ---------- SHOP ----------
@@ -479,10 +521,11 @@ function warnings(p, slot, v, t, draw) {
   if (slot === 'case' && (v.fans || []).length < 2) w.push('Add case fans to help airflow.');
   return w;
 }
-const EXTRA = { cpu: [['tune', 'Overclock'], ['paste', 'Re-apply paste']], gpu: [['tune', 'Overclock']], cooler: [['paste', 'Re-apply paste']], case: [['cables', 'Cable management']], rgb: [['rgbpick', 'Change colour']], fan: [['rgbpick', 'Change colour']] };
+const EXTRA = { cpu: [['tune', 'Overclock'], ['paste', 'Apply paste']], gpu: [['tune', 'Overclock']], cooler: [['paste', 'Apply paste']], case: [['cables', 'Cable management']], rgb: [['rgbpick', 'Change colour']], fan: [['rgbpick', 'Change colour']] };
 function partItemCard(slot, uid) {
   const v = G.view(), t = thermals(v, G.benchExtra()), draw = G.buildDraw(), it = G.invItem(uid), p = G.invPart(uid); if (!p || !it) return '';
   const rows = facts(p, slot, v, t, draw), warn = warnings(p, slot, v, t, draw);
+  const noPaste = slot === 'cpu' && !G.asmOf(G.get().build).paste; if (noPaste) warn.unshift('No thermal paste yet. Apply paste before you power on.');
   const extras = (EXTRA[slot] || []).filter(([a]) => !(a === 'rgbpick' && slot === 'fan' && !p.rgb));
   return `<article class="pd">
     <div class="pd-head"><div class="pimg">${ico(slot)}</div><div class="pd-title"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div><div class="pd-val"><b>${esc(G.fmt(G.sellUSD(it)))}</b><small>resale</small></div></div>
@@ -494,7 +537,7 @@ function partItemCard(slot, uid) {
       <button class="btn" data-act="unslot2" data-slot="${slot}" data-id="${uid}">Remove</button>
       <button class="btn" data-act="upgradeshop" data-slot="${slot}">Upgrades</button>
       <button class="btn" data-act="info" data-id="${p.id}">Market &amp; specs</button>
-      ${extras.map(([a, l]) => `<button class="btn" data-act="${a}">${l}</button>`).join('')}
+      ${extras.map(([a, l]) => a === 'paste' ? `<button class="btn ${G.asmOf(G.get().build).paste ? '' : 'primary'}" data-act="paste">${G.asmOf(G.get().build).paste ? 'Re-apply paste' : 'Apply paste'}</button>` : `<button class="btn" data-act="${a}">${l}</button>`).join('')}
       <button class="btn danger" data-act="sellinst" data-slot="${slot}" data-id="${uid}">Sell</button>
     </div></article>`;
 }
@@ -527,6 +570,7 @@ async function runBoot() {
 }
 const chart = (a, b) => lineChart([{ name: 'CPU', color: '#ffb020', data: a }, { name: 'GPU', color: '#5cc8ff', data: b }], { max: 110, unit: '°C', suffix: '°', limit: { v: 90, label: 'Throttle 90°' }, xTicks: ['0s', '', 'Test time'], title: 'Temperatures' });
 function runBench() {
+  if (G.asmPending().length) { G.sfx('err'); asmSheet(); return; }
   const S = G.get(), v = G.view(), ex = G.benchExtra(); const pre = boot(v, ex);
   if (!pre.ok) { G.toast(pre.failure.title + ': ' + pre.failure.hint, 'bad'); G.sfx('err'); return; }
   let p = 0, res = null; const tc = [], tg = [], target = thermals(v, ex);
@@ -569,7 +613,7 @@ function tuneSheet() {
 function finishSheet() {
   openSheet('Tune & finish', () => { const b = G.get().build; return `<div class="slots">
     <div class="slot on" data-act="tune" tabindex="0" role="button"><div><b>Overclock</b><small>CPU and GPU offsets, stress test</small></div><span>›</span></div>
-    <div class="slot on" data-act="paste" tabindex="0" role="button"><div><b>Re-apply thermal paste</b><small>Uses one tube from your rack · now ${Math.round(b.pasteQ * 100)}%</small></div><span>›</span></div>
+    <div class="slot on" data-act="paste" tabindex="0" role="button"><div><b>${G.asmOf(b).paste ? 'Re-apply thermal paste' : 'Apply thermal paste'}</b><small>Uses a tube from your rack if you own one · now ${Math.round(b.pasteQ * 100)}%</small></div><span>›</span></div>
     <div class="slot on" data-act="cables" tabindex="0" role="button"><div><b>Cable management</b><small>Mini-game · airflow bonus · now ${Math.round(b.tidy * 100)}%</small></div><span>›</span></div>
     <div class="slot on" data-act="rgbpick" tabindex="0" role="button"><div><b>Lighting colour</b><small>Needs RGB fans or a lighting kit</small></div><span>›</span></div>
     <div class="slot on" data-act="sellpc" tabindex="0" role="button"><div><b>Sell this PC</b><small>Needs a stable benchmark</small></div><span>›</span></div>
@@ -582,12 +626,13 @@ function rgbSheet() {
 }
 async function pasteFlow() {
   const S = G.get(); closeSheet(); if (!S.build.cpu) return G.toast('Install a CPU first', 'warn');
-  if (!G.hasPaste()) return G.toast('You need thermal paste. Buy some in the Shop.', 'warn');
-  const q = await playPaste(); if (q < 0) return; const r = G.applyPaste(q); G.toast(r > 0.95 ? 'Perfect paste job' : 'Paste applied', 'good');
+  const q = await playPaste(); if (q < 0) return; const had = G.hasPaste(), r = G.applyPaste(q); G.sfx('success');
+  G.toast(r > 0.95 ? 'Perfect paste job' : had ? 'Premium paste applied' : 'Paste applied', 'good'); render();
 }
 async function asmFlow(id) {
   closeSheet(); let q = -1;
-  if (id === 'screws') q = await playScrews(); else if (id === 'cables') q = await playCables(); else if (id === 'paste') q = await playPaste();
+  if (id === 'paste') return pasteFlow();
+  if (id === 'screws') q = await playScrews(); else if (id === 'cables') q = await playCables();
   if (q < 0) return; G.doneAsm(id, q); G.sfx('success');
   const left = G.asmPending().length; G.toast(left ? `Done. ${left} step${left > 1 ? 's' : ''} left` : 'Assembly complete', 'good'); render();
 }
@@ -613,7 +658,8 @@ async function doFix(id, ref) {
   const r = G.doRepair(id, ref || {});
   if (!r) return;
   if (!r.right) G.toast('That was not the fault. Keep investigating.', 'bad');
-  else openSheet('Fixed!', () => `<div class="result good"><h3>${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</h3><p>Customer paid ${esc(G.fmt(r.pay))}.</p></div><button class="btn primary wide" data-act="close">Nice</button>`);
+  else { G.toast('That did it. Power the PC on to check', 'good'); G.sfx('success'); }
+  render();
 }
 const textSheet = (title, body, actionHtml = '') => openSheet(title, () => body + actionHtml);
 function howto() {
@@ -638,7 +684,7 @@ const acts = {
   testused: e => G.testUsed(e.id),
   sell: e => { G.sell(e.id); },
   accept: e => { if (G.accept(+e.id)) { const j = G.activeJob(); go({ tab: 'bench', bench: j.kind === 'repair' ? 'repair' : 'build' }); } },
-  drop: () => ask('Drop this order?', 'The customer will leave and your reputation drops by 3.', () => G.drop(), 'Drop it'),
+  drop: () => ask('Drop this order?', (G.activeJob() && G.activeJob().advance) ? 'The customer leaves, you refund the advance and your reputation drops by 5.' : 'The customer leaves and your reputation drops by 3.', () => G.drop(), 'Drop it'),
   daily: () => { const n = G.claimDaily(); if (n) G.toast('Daily bonus: ' + G.fmt0(n), 'good'); },
   quest: e => G.claimQuest(+e.id),
   slot: e => partSheet(e.slot),
@@ -658,7 +704,8 @@ const acts = {
   halls: () => { if (lastBench) { const v = lastBench.v, n = `${(v.cpu.name.split(' ').slice(-1)[0])} + ${v.gpu ? v.gpu.name.replace(/^(NVIDIA GeForce |AMD Radeon |Intel )/, '') : 'iGPU'}`; G.addHall(n, lastBench.res.score, v); G.toast('Saved to the Hall of Fame', 'good'); closeSheet(); } },
   teardown: () => { const f = () => G.teardown(); if (G.get().settings.confirm) ask('Take it apart?', 'Parts stay in your rack.', f, 'Take apart'); else f(); },
   deliver: () => { if (G.deliverBuild()) ui.bench = 'build'; },
-  tool: e => G.useTool(e.id),
+  tool: e => G.useTool(e.id), advance: () => { G.askAdvance(); render(); },
+  rpower: () => runRepairBoot(), rreturn: () => { const r = G.returnRepair(); if (r) { ui.bench = 'build'; openSheet('Customer is happy', () => `<div class="result good"><h3>${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</h3><p>Customer paid ${esc(G.fmt(r.pay))}.</p></div><button class="btn primary wide" data-act="close">Nice</button>`); } },
   fix: e => { const a = G.REPAIR_ACTIONS.find(x => x.id === e.id); if (a.cat) repairPick(e.id); else doFix(e.id); },
   usepart: e => doFix(e.id, e.uid ? { uid: e.uid } : { pid: e.pid }),
   upgrade: e => G.upgrade(e.id), hire: e => G.hire(+e.id), decor: e => G.buyDecor(e.id),
@@ -675,7 +722,7 @@ const acts = {
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act],[data-slot]'); if (!t) return;
   if (t.dataset.act) { const f = acts[t.dataset.act]; if (f) { G.sfx('tap'); f({ ...t.dataset }); } return; }
-  if (t.dataset.slot && t.closest('.rig')) partSheet(t.dataset.slot);
+  if (t.dataset.slot && t.closest('.rig')) { if (t.closest('[data-repair]')) repairPartSheet(t.dataset.slot); else partSheet(t.dataset.slot); }
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.slot')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') back(); });
 document.addEventListener('focusin', e => { const t = e.target; if (t && t.id === 'q' && t.value) { t.value = ''; ui.q = ''; const l = document.getElementById('plist'); if (l) l.innerHTML = shopList(); } });

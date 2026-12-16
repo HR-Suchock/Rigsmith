@@ -86,14 +86,35 @@ export function renderRig(v, o = {}) {
   sata.forEach((d, i) => { s += `<g data-slot="drive" data-idx="s${i}"><rect x="${mx + mw + 12}" y="${54 + i * 44}" width="60" height="36" rx="4" fill="${d.kind === 'HDD' ? '#303842' : '#26323f'}" stroke="#566273"/><text x="${mx + mw + 20}" y="${54 + i * 44 + 15}" font-size="8" fill="#cdd6df">${d.kind === 'HDD' ? 'HDD' : 'SSD'}</text><text x="${mx + mw + 20}" y="${54 + i * 44 + 28}" font-size="8" fill="#9aa7b4">${d.gb >= 1000 ? d.gb / 1000 + 'TB' : d.gb + 'GB'}</text></g>`; });
   if (v.mobo && sata.length < v.mobo.sata && (mx + mw + 12 + 60 < 350)) s += ph(mx + mw + 12, 54 + sata.length * 44, 60, 36, 'SATA', 'drive', 'new');
   if (v.mobo && v.drives.filter(d => d.kind === 'NVME').length < v.mobo.m2) s += ph(mx + mw * 0.12, my + mh * 0.52 + v.drives.filter(d => d.kind === 'NVME').length * 15, mw * 0.32, 11, 'M.2', 'drive', 'newm');
-  // cables from the PSU, dashed grey and unplugged until the cable step is done
+  // cables from the PSU. Each one ends in a real plug that sits in a socket on the part.
+  // Until the cable step is done the plugs hover next to their sockets and the sockets pulse.
   if (v.psu && v.mobo) {
-    const ox = 24 + (sfx ? 48 : 85), oy = py, cab = (d, col, w = 3) => `<path d="${d}" fill="none" stroke="${asm.cables ? col : '#6b7683'}" stroke-width="${w}" stroke-linecap="round" ${asm.cables ? '' : 'stroke-dasharray="4 5" opacity=".7"'} pointer-events="none"/>`;
-    s += cab(`M${ox - 30} ${oy} C ${ox - 30} ${oy - 40}, ${mx + mw + 8} ${oy - 60}, ${mx + mw - 2} ${my + mh * 0.55}`, '#e8b23a', 5);
-    s += cab(`M${ox - 10} ${oy} C ${ox - 10} ${oy - 120}, ${cx + cs} ${oy - 200}, ${cx + cs + 6} ${my + 4}`, '#3aa0e8', 3);
-    if (v.gpu) s += cab(`M${ox + 12} ${oy} C ${ox + 12} ${oy - 20}, ${mx + 60} ${oy - 10}, ${mx + 70} ${my + mh * 0.72 + 30}`, '#e85a5a', 3);
-    v.drives.filter(d => d.kind !== 'NVME').forEach((d, i) => { s += cab(`M${ox + 30} ${oy} C ${ox + 60} ${oy - 50}, ${mx + mw + 20} ${oy - 90}, ${mx + mw + 14} ${54 + i * 44 + 18}`, '#3ae0a0', 2.5); });
-    if (!asm.cables) s += `<g pointer-events="none"><circle cx="${mx + mw - 2}" cy="${my + mh * 0.55}" r="4" fill="none" stroke="#e0a030" class="pulse"/></g>`;
+    const ok = !!asm.cables, off = ok ? 0 : 16, X = f => 24 + pw_ * f, K = { cpu: '#3aa0e8', atx: '#e8b23a', gpu: '#e85a5a', sata: '#3ae0a0' };
+    const tube = (d, c, w) => `<path d="${d}" fill="none" stroke="#080b0f" stroke-width="${w + 2.6}" stroke-linecap="round" stroke-linejoin="round" opacity="${ok ? 0.9 : 0.45}"/><path d="${d}" fill="none" stroke="${ok ? c : '#6b7683'}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${ok ? '' : 'stroke-dasharray="5 5"'} opacity="${ok ? 1 : 0.8}"/>${ok ? `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="${Math.max(1, w * 0.3)}" stroke-linecap="round" transform="translate(-${w * 0.18} -${w * 0.18})"/>` : ''}`;
+    const pins = (x, y, w, h, col) => { let o = ''; const hor = w >= h, n = Math.max(2, Math.floor((hor ? w : h) / 4.2)), rows = (hor ? h : w) >= 10 ? 2 : 1; for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) { const px = hor ? x + (i + 0.5) * w / n : x + (rows === 1 ? w / 2 : (r + 0.5) * w / rows), py2 = hor ? y + (rows === 1 ? h / 2 : (r + 0.5) * h / rows) : y + (i + 0.5) * h / n; o += `<circle cx="${px.toFixed(1)}" cy="${py2.toFixed(1)}" r="0.95" fill="${col}"/>`; } return o; };
+    const sock = (x, y, w, h) => `<g pointer-events="none"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="#090d11" stroke="${ok ? '#3b4d44' : '#e0a030'}" ${ok ? '' : 'class="pulse"'}/>${pins(x + 1, y + 1, w - 2, h - 2, '#4b5b53')}</g>`;
+    const plug = (x, y, w, h, c) => `<g pointer-events="none"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.4" fill="${ok ? c : '#59636f'}" stroke="#05080b" stroke-width="1.2"/><rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${Math.max(1.5, h * 0.22)}" rx="1" fill="#fff" opacity=".22"/>${pins(x + 1.5, y + 1.5, w - 3, h - 3, '#05080b')}</g>`;
+    const mod = (x, c) => `<rect x="${x - 6}" y="${py - 3}" width="12" height="6" rx="1.6" fill="#080b0f" stroke="${ok ? c : '#6b7683'}" pointer-events="none"/>`;
+    const fx = { cpu: X(0.2), gpu: X(0.42), atx: X(0.68), sata: X(0.9) };
+    let t = '', e = '';
+    // 8-pin CPU power: up the left side of the case, across the top, into the socket beside the CPU
+    { const sx = cx + cs + 16, yr = my - 4 - off, pY = my + 0.5 - off;
+      t += tube(`M${fx.cpu} ${py} C ${fx.cpu} ${py - 14}, 21 ${py - 8}, 21 ${py - 34} L 21 ${yr + 14} Q 21 ${yr}, 36 ${yr} H ${sx + 14} V ${pY + 3}`, K.cpu, 3.4);
+      e += sock(sx, my + 2, 28, 8) + plug(sx - 1.5, pY, 31, 10, K.cpu) + mod(fx.cpu, K.cpu); }
+    // 24-pin board power: up the right edge of the board
+    { const bx = mx + mw - 10, y0 = my + mh * 0.34, pY = y0 - 1 + off;
+      t += tube(`M${fx.atx} ${py} C ${fx.atx} ${py - 16}, ${bx} ${py - 12}, ${bx} ${py - 34} L ${bx} ${pY + 41}`, K.atx, 5.5);
+      e += sock(bx - 6, y0, 12, 40) + plug(bx - 7, pY, 14, 42, K.atx) + mod(fx.atx, K.atx); }
+    // PCIe power into the bottom edge of the graphics card
+    if (v.gpu) { const gy2 = my + mh * 0.72, gw2 = Math.min(v.gpu.len * 0.74, 296), gpx = 34 + gw2 * 0.55 - 11, pY = gy2 + 35 + off;
+      t += tube(`M${fx.gpu} ${py} C ${fx.gpu} ${py - 20}, ${gpx + 11} ${py - 14}, ${gpx + 11} ${py - 46} L ${gpx + 11} ${pY + 8}`, K.gpu, 3.6);
+      e += sock(gpx, gy2 + 35, 22, 9) + plug(gpx, pY, 22, 9, K.gpu) + mod(fx.gpu, K.gpu); }
+    // SATA power: one daisy-chained cable with a plug on every drive tray
+    { const sd = v.drives.filter(d => d.kind !== 'NVME'); if (sd.length) { const bx = mx + mw + 4.5, y1 = 54 + 18;
+      t += tube(`M${fx.sata} ${py} C ${fx.sata} ${py - 22}, ${bx} ${py - 16}, ${bx} ${py - 50} L ${bx} ${y1}`, K.sata, 3);
+      sd.forEach((d, i) => { const yi = 54 + i * 44 + 18, pxx = mx + mw + 6.5 - off * 0.7; t += tube(`M${bx} ${yi} H ${pxx + 4}`, K.sata, 2.6); e += sock(mx + mw + 7, yi - 7, 7, 14) + plug(pxx, yi - 7, 7.5, 14, K.sata); });
+      e += mod(fx.sata, K.sata); } }
+    s += t + e;
   }
   // rear case fans
   const rgbc = o.rgbColor || '#00e5ff';

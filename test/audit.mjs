@@ -27,7 +27,7 @@ async function crawl(label, restore) {
     if (!(await page.locator('.hud').count())) throw new Error('app disappeared after ' + label + ' ' + act);
   }
 }
-const goTab = async t => { await page.click(`.tabs [data-v=${t}]`); await page.waitForTimeout(80); };
+const goTab = async t => { if (await page.locator('[data-tut=skip]').count()) await page.click('[data-tut=skip]'); await page.click(`.tabs [data-v=${t}]`); await page.waitForTimeout(80); };
 const tabs = { home: async () => goTab('home'), orders: async () => goTab('orders'), bench: async () => { await goTab('bench'); await page.click('[data-act=benchtab][data-v=build]'); } };
 for (const t of ['home', 'orders', 'bench']) { await tabs[t](); await crawl(t, tabs[t]); }
 const rep = async () => { await goTab('bench'); await page.click('[data-act=benchtab][data-v=repair]'); }; await rep(); await crawl('repair', rep);

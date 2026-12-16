@@ -160,7 +160,7 @@ export function install(slot, uid) {
   return true;
 }
 export const asmOf = b => b.asm || (b.asm = { screws: true, cables: true, paste: true });
-const ASM_SLOTS = { screws: ['mobo', 'case'], cables: ['psu', 'mobo', 'gpu', 'drive'], paste: ['cpu', 'cooler'] };
+const ASM_SLOTS = { screws: ['mobo', 'case'], cables: ['psu', 'mobo', 'gpu', 'drive'], paste: ['cpu'] };
 function resetAsm(slot) { const a = asmOf(S.build); for (const [k, list] of Object.entries(ASM_SLOTS)) if (list.includes(slot)) a[k] = false; }
 /** The setup jobs a build still needs before it can be powered on. */
 export function asmSteps(v = view(), b = S.build) {
@@ -168,14 +168,13 @@ export function asmSteps(v = view(), b = S.build) {
   return [
     { id: 'screws', label: 'Screw the board in', hint: 'Fasten the motherboard to the case standoffs', need: !!(v.case && v.mobo), done: a.screws },
     { id: 'cables', label: 'Connect the cables', hint: 'Power supply to board, CPU and graphics card, plus drives', need: !!(v.mobo && v.psu), done: a.cables },
-    { id: 'paste', label: 'Apply thermal paste', hint: 'Spread paste on the processor before the cooler goes on', need: !!(v.cpu && v.cooler), done: a.paste },
+    { id: 'paste', label: 'Apply thermal paste', hint: 'Every new processor needs fresh paste before the cooler goes on', need: !!v.cpu, done: a.paste },
   ];
 }
 export const asmPending = () => asmSteps().filter(x => x.need && !x.done);
 export function doneAsm(id, q) {
   const a = asmOf(S.build); a[id] = true;
   if (id === 'cables') S.build.tidy = Math.max(0, Math.min(1, q));
-  if (id === 'paste') S.build.pasteQ = Math.min(1, q * 0.9 + 0.05);
   S.build.powered = false; save();
 }
 export function pruneBuild() {
@@ -200,10 +199,13 @@ export function teardown() { const look = S.build.look; S.build = newBuild(); S.
 export const buildDraw = () => powerDraw(view(), S.build.oc);
 export function noteBoot() { S.stats.boots++; save(false); }
 export const hasPaste = () => S.inv.some(i => BY_ID[i.pid].cat === 'paste');
+/** One paste flow for everything: the Assembly list and the processor sheet both end up here.
+ *  A tube from the rack is used if you own one (better quality), otherwise the paste that comes with the cooler. */
 export function applyPaste(q) {
-  const it = S.inv.find(i => BY_ID[i.pid].cat === 'paste'); if (!it) return false;
-  const grade = BY_ID[it.pid].grade; S.inv = S.inv.filter(i => i !== it);
-  S.build.pasteQ = Math.min(1, q * grade + 0.04); S.build.powered = false; save(); return S.build.pasteQ;
+  if (!S.build.cpu) return false;
+  const it = S.inv.find(i => BY_ID[i.pid].cat === 'paste');
+  const grade = it ? BY_ID[it.pid].grade : 0.95; if (it) S.inv = S.inv.filter(i => i !== it);
+  asmOf(S.build).paste = true; S.build.pasteQ = Math.min(1, q * grade + 0.04); S.build.powered = false; save(); return S.build.pasteQ;
 }
 export function setTidy(q) { S.build.tidy = Math.max(0, Math.min(1, q)); S.build.powered = false; save(); }
 export function setRgb(hex) { S.build.look.rgb = hex; save(); }
@@ -271,9 +273,12 @@ export function ensureJobs() {
   let guard = 0;
   while (S.jobs.filter(j => j.id !== S.activeId).length < cap && guard++ < 12) S.jobs.push(makeJob(r, d));
 }
-export const budgetFor = (tier, pay) => Math.round(Math.max(pay * 0.9, refCost(TIERS[tier]) * 1.25) / 10) * 10;
+/** The amount the customer names is the budget. Parts may not cost more than that. */
+export const jobBudget = j => (j && j.kind === 'build' ? j.pay : 0);
+export const isBig = j => !!j && j.kind === 'build' && (j.pay >= 1200 || !!j.vip || !!j.custom);
+function takeAdvance(j, rate) { const a = Math.round(j.pay * rate / 10) * 10; j.advance = a; S.money += a; S.stats.earned += a; questEvent('earn', a); return a; }
 export function buildCost(v = view()) { let n = 0; for (const x of Object.values(v)) for (const p of (Array.isArray(x) ? x : [x])) if (p && p.id && BY_ID[p.id]) n += priceUSD(p.id); return n; }
-function makeJob(r, d) { const j = makeJob0(r, d); if (j.kind === 'build' && !j.budget) j.budget = budgetFor(j.tier, j.pay); return j; }
+const makeJob = (r, d) => makeJob0(r, d);
 function makeJob0(r, d) {
   const vip = S.rep >= 40 && level() >= 3 && r() < 0.2, urgent = !vip && level() >= 2 && r() < 0.18;
   let tier = Math.max(1, Math.min(maxTier(), 1 + Math.floor(r() * (maxTier() + 0.4)))); if (vip) tier = Math.min(7, maxTier() + 1);
@@ -303,9 +308,22 @@ export const jobById = id => S.jobs.find(j => j.id === id);
 export const activeJob = () => (S.activeId ? jobById(S.activeId) : null);
 export function accept(id) {
   if (S.activeId) return fail('Finish or drop your current order first');
-  const j = jobById(id); if (!j) return false; S.activeId = id; sfx('click'); save(); return true;
+  const j = jobById(id); if (!j) return false; S.activeId = id; delete j.budget; sfx('click');
+  if (isBig(j) && !j.advance) { const a = takeAdvance(j, j.vip || j.elite ? 0.5 : 0.4); toast(`${j.client} paid ${fmt0(a)} upfront`, 'good'); sfx('cash'); }
+  save(); return true;
 }
-export function drop() { const j = activeJob(); if (!j) return; S.jobs = S.jobs.filter(x => x.id !== j.id); S.activeId = null; addRep(-3); toast('Order dropped (reputation -3)', 'warn'); save(); }
+/** Ask the customer to pay part of the price first. They agree more often when your reputation is good, and you only get one try. */
+export function askAdvance() {
+  const j = activeJob(); if (!j || j.kind !== 'build' || j.advance || j.asked) return false;
+  j.asked = true; const p = Math.max(0.35, Math.min(0.95, 0.45 + S.rep / 120)), roll = rnd(hash('adv', j.id, S.rep >> 3))();
+  if (roll < p) { const a = takeAdvance(j, 0.3); toast(`${j.client} agreed to pay ${fmt0(a)} first`, 'good'); sfx('cash'); save(); return true; }
+  toast(`${j.client} would rather pay on delivery`, 'warn'); sfx('err'); save(); return false;
+}
+export function drop() {
+  const j = activeJob(); if (!j) return; S.jobs = S.jobs.filter(x => x.id !== j.id); S.activeId = null;
+  const back = j.advance ? Math.min(S.money, j.advance) : 0; S.money -= back; addRep(j.advance ? -5 : -3);
+  toast(j.advance ? `Order dropped. ${fmt0(back)} advance refunded (reputation -5)` : 'Order dropped (reputation -3)', 'warn'); save();
+}
 
 export function checkReq(j, v = view(), bm) {
   const r = j.req; bm = bm || benchmark(v, benchExtra());
@@ -321,7 +339,7 @@ export function checkReq(j, v = view(), bm) {
     ['Operating system installed', !!v.os],
     ['Stays below 90 °C', bootOk && bm.temps.cpu < 90 && bm.temps.gpu < 90],
   ];
-  if (j.budget) { const c = buildCost(v); rows.push([`Parts cost under ${fmt0(j.budget)} (now ${fmt0(c)})`, c <= j.budget]); }
+  if (j.kind === 'build') { const c = buildCost(v); rows.push([`Parts within the ${fmt0(j.pay)} budget (now ${fmt0(c)})`, c <= j.pay]); }
   if (r.win) rows.push(['Runs Windows', !!(v.os && v.os.win)]);
   if (r.wifi) rows.push(['Has Wi-Fi (board or card)', hasWifi(v)]);
   if (r.style) rows.push(['Looks the part: style ≥ ' + r.style, styleScore(v) >= r.style]);
@@ -329,6 +347,7 @@ export function checkReq(j, v = view(), bm) {
 }
 export function deliverBuild() {
   const j = activeJob(); if (!j || j.kind !== 'build') return false;
+  if (asmPending().length) { toast('Finish the assembly first', 'bad'); sfx('err'); return false; }
   const v = view(), bm = benchmark(v, benchExtra()), c = checkReq(j, v, bm);
   if (!c.ok) { toast('This PC does not meet the order yet', 'bad'); sfx('err'); return false; }
   const over = (bm.gpuPerf / j.req.gpu + bm.cpuPerf / j.req.cpu) / 2;
@@ -336,7 +355,8 @@ export function deliverBuild() {
   const tip = Math.round((j.pay * Math.min(0.2, Math.max(0, (over - 1) * 0.2)) + (S.build.pasteQ > 0.95 ? j.pay * 0.04 : 0) + (S.build.tidy > 0.8 ? j.pay * 0.03 : 0) + Math.max(0, bm.style - (j.req.style || 0)) * j.pay * 0.02) * tipMult);
   consumeBuild();
   addRep(2 + (tip > 0 ? 1 : 0) + (hasDecor('plant') ? 1 : 0) + (j.vip ? 2 : 0));
-  return completeJob(j, j.pay + tip, `Delivered ${j.title}: ${fmt(j.pay)}${tip ? ' + ' + fmt(tip) + ' tip' : ''}`, 'built');
+  const adv = j.advance || 0;
+  return completeJob(j, j.pay + tip - adv, `Delivered ${j.title}: ${fmt(j.pay + tip - adv)}${adv ? ' now, ' + fmt(adv) + ' was paid upfront' : ''}${tip ? ', incl. ' + fmt(tip) + ' tip' : ''}`, 'built');
 }
 function completeJob(j, pay, msg, stat) {
   earn(pay, j.xp); S.stats[stat]++; if (j.vip) S.stats.vip++; questEvent(stat === 'built' ? 'build' : 'repair', 1);
@@ -375,7 +395,12 @@ export function useTool(id) {
   if (j.rep.used[id]) return;
   j.rep.used[id] = true; j.rep.clues.push({ tool: id, text: clueFor(j.fault, id) }); sfx('beep'); save();
 }
-export const repairPC = j => viewOfIds(TIERS[j.tier]);
+export function repairPC(j) {
+  const v = viewOfIds(TIERS[j.tier]), sw = (j.rep && j.rep.swaps) || {}, g = id => BY_ID[id];
+  if (sw.psu) v.psu = g(sw.psu); if (sw.cooler) v.cooler = g(sw.cooler); if (sw.net) v.net = g(sw.net);
+  if (sw.ram) v.ram = [g(sw.ram)]; if (sw.drive) v.drives = [g(sw.drive), ...v.drives.slice(1)];
+  return v;
+}
 export const REPAIR_ACTIONS = [
   { id: 'reseat', label: 'Reseat the graphics card', free: true, mini: 'screws' },
   { id: 'clean', label: 'Clean out the dust', free: true, mini: 'dust' },
@@ -402,25 +427,32 @@ export function repairCandidates(cat) {
 }
 export function doRepair(actionId, partRef) {
   const j = activeJob(); if (!j || j.kind !== 'repair') return null;
+  if (j.rep.fixed) { toast('Already fixed. Power it on to check', 'info'); return null; }
   const act = REPAIR_ACTIONS.find(a => a.id === actionId); const f = FAULTS[j.fault];
   let cost = 0;
   if (act.cat) {
     let pid;
     if (partRef.uid) { const it = invItem(partRef.uid); if (!it) return null; pid = it.pid; S.inv = S.inv.filter(i => i.uid !== it.uid); cost = Math.round(priceUSD(pid)); }
     else { pid = partRef.pid; cost = priceUSD(pid); if (!spend(cost)) { toast('Not enough cash', 'bad'); return null; } }
-    j.rep.partCost = (j.rep.partCost || 0) + cost;
+    j.rep.partCost = (j.rep.partCost || 0) + cost; (j.rep.swaps = j.rep.swaps || {})[act.cat] = pid;
   }
   j.rep.actions++;
   const right = f.fix === actionId;
   if (!right) { j.rep.wrong++; sfx('err'); save(); return { right: false }; }
   const stars = j.rep.wrong === 0 && j.rep.clues.length <= 3 ? 3 : j.rep.wrong <= 1 && j.rep.clues.length <= 5 ? 2 : 1;
-  const mult = [0, 0.8, 1, 1.3][stars];
-  const reimb = Math.round((j.rep.partCost || 0) * 1.15);
-  const pay = Math.round(j.pay * mult) + reimb;
+  j.rep.fixed = true; j.rep.tested = false; j.rep.stars = stars; j.rep.reimb = Math.round((j.rep.partCost || 0) * 1.15); save();
+  return { right: true, fixed: true, stars };
+}
+/** Power the repaired PC on. Only a fixed PC passes the check. */
+export function testRepair() { const j = activeJob(); if (!j || j.kind !== 'repair' || !j.rep.fixed) return false; j.rep.tested = true; save(); return true; }
+/** Hand the checked PC back and get paid. */
+export function returnRepair() {
+  const j = activeJob(); if (!j || j.kind !== 'repair' || !j.rep.fixed || !j.rep.tested) return null;
+  const stars = j.rep.stars || 1, pay = Math.round(j.pay * [0, 0.8, 1, 1.3][stars]) + (j.rep.reimb || 0);
   if (stars === 3) S.stats.stars3++;
   addRep(stars - 1 + (hasDecor('plant') ? 1 : 0) + (j.urgent ? 1 : 0));
   completeJob(j, pay, `Fixed ${j.client}'s PC ${'★'.repeat(stars)}: ${fmt(pay)}`, 'repaired');
-  return { right: true, stars, pay };
+  return { stars, pay };
 }
 
 // ---------- quests ----------

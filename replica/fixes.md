@@ -46,3 +46,10 @@ Evidence: ads/monetisation theme, several reviews, two sources (thin).
 - Top bar redesigned (level ring, cash, day and clock, mail, gear); home has an animated board hero with the date.
 - Bench: tap RAM, M.2, CPU-side or GPU areas of the board; debug LEDs (CPU, RAM, VGA, BOOT); screws and cables drawn on the board; assembly steps (screws, cables, thermal paste) required before power on.
 - Guided tutorial with the mascot Ren (replay from Settings). BIOS setup screen (tabs) and richer Windows and Linux desktops with a system window.
+
+## v1.6
+- Cables redrawn: each one ends in a real plug that sits in a socket (8-pin CPU, 24-pin board, PCIe, daisy-chained SATA). Before the cable step the plugs hover beside pulsing sockets.
+- Thermal paste is per processor: every new CPU needs Apply paste, the step appears right after the CPU is added, and the Assembly list and the processor sheet use one flow. Re-apply paste only shows after the first application.
+- Repair desk: tapping a part opens that repair PC's own options (replace, reseat, paste, cables, OS) and never touches the build bench. Replaced parts show on the rig. Fix, then Power on to check, then Return the PC.
+- Limit removed. The customer's amount is the budget; a bar shows spent and left. Big deals pay part upfront; Ask for money upfront on any build (reputation decides). Dropping refunds the advance.
+- Tutorial blocks every tap, drag, key and back press except Next and Skip.

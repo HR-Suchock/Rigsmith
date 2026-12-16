@@ -43,6 +43,7 @@ export async function bootScreen({ v, r, install, speed = 500, fast = false, bio
       line('Detecting storage…', 'dim'); await w(500);
       for (const d of v.drives) { line(`Drive: ${esc(d.name)}`); await w(180); }
       if (v.net) { line(`Network: ${esc(v.net.name)}`, 'dim'); await w(150); }
+      if (failure && failure.code === 'POSTERR') { audio.play('err'); await w(500); line(esc(failure.title), 'err'); line(esc(failure.hint), 'dim'); end(false); return; }
       if (failure && failure.code === 'NODRIVE') { audio.play('err'); await w(500); line('No boot device found', 'err'); line('Insert a drive and press any key', 'dim'); end(false); return; }
       if (failure && failure.code === 'NOOS') { audio.play('err'); await w(600); line('Boot device found but contains no operating system', 'err'); line('Install a Windows or Linux licence, then try again', 'dim'); end(false); return; }
       if (failure && failure.code === 'DEAD') { audio.play('crash'); await w(700); scr.className = 'mon-screen dark'; scr.innerHTML = '<div class="nosig">No signal</div>'; await w(900); line(`<b>${esc(failure.title)}</b><br>${esc(failure.hint)}`, 'msg'); end(false); return; }

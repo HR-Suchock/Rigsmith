@@ -43,7 +43,9 @@ await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=rep
 await click('.tool[data-id=psu]'); await shot('07-repair'); 
 await click('.slot[data-id=cmos]'); await page.waitForTimeout(200); // wrong fix
 assert.equal(await page.evaluate(() => __rigsmith.get().jobs.find(j => j.id === 9002).rep.wrong), 1);
-await click('.slot[data-id=psu]'); await page.waitForSelector('[data-act=usepart]'); await click('[data-act=usepart]'); await page.waitForSelector('.result.good'); await shot('08-fixed'); await click('.sheet-card [data-act=close].btn');
+await click('.slot[data-id=psu]'); await page.waitForSelector('[data-act=usepart]'); await click('[data-act=usepart]'); await page.waitForFunction(() => __rigsmith.activeJob() && __rigsmith.activeJob().rep.fixed); await shot('08-fixed');
+await click('[data-act=rpower]'); await page.waitForSelector('.mon #mclose:not([hidden])', { timeout: 25000 }); await click('.mon #mclose'); await page.waitForSelector('[data-act=rreturn]');
+await click('[data-act=rreturn]'); await page.waitForSelector('.result.good'); await click('.sheet-card [data-act=close].btn');
 assert.equal(await page.evaluate(() => __rigsmith.get().stats.repaired), 1);
 
 // v1.3: bank, black market, AI lab, contracts, BIOS, boot screen

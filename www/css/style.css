@@ -290,7 +290,7 @@ body.noscroll #toasts{top:calc(env(safe-area-inset-top,0px) + 12px);bottom:auto}
 .asmlist .dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;border:1px solid var(--border);color:var(--muted)}.asmlist .dot .ico{width:14px;height:14px}
 .asmlist li.ok .dot{background:var(--success);border-color:var(--success);color:#04140b}
 /* tutorial */
-#tut{position:fixed;inset:0;z-index:900;pointer-events:none}
+#tut{position:fixed;inset:0;z-index:900;pointer-events:auto;touch-action:none;cursor:default}
 #tut.dim{background:rgba(5,8,12,.6)}
 .tutring{position:fixed;display:none;border-radius:14px;border:2px solid var(--accent);box-shadow:0 0 0 9999px rgba(5,8,12,.62),0 0 18px var(--accent);pointer-events:none;animation:ringp 1.4s ease-in-out infinite}
 @keyframes ringp{50%{box-shadow:0 0 0 9999px rgba(5,8,12,.62),0 0 6px var(--accent)}}
@@ -335,3 +335,10 @@ body.noscroll #toasts{top:calc(env(safe-area-inset-top,0px) + 12px);bottom:auto}
 .bsh{display:flex;justify-content:space-between;padding:6px 8px;background:#1b3fa0;color:#fff}.btabs{display:flex;background:#12307f}.btabs button{flex:1;border:0;background:none;color:#aabce8;padding:6px 2px;font:inherit}.btabs button.on{background:#e8eefc;color:#0b1f5c;font-weight:700}
 .bbody{flex:1;padding:10px;overflow:auto}.bbody table{width:100%;border-collapse:collapse}.bbody td{padding:4px 2px;border-bottom:1px dashed rgba(255,255,255,.18)}.bbody td:last-child{text-align:right;color:#ffd866}
 .bx{margin-top:10px;background:#ffd866;border:0;border-radius:4px;padding:8px 12px;font:inherit;font-weight:700;color:#0b1f5c}.bfoot{padding:6px 8px;background:#12307f;color:#aabce8}
+/* v1.6 budget bar */
+.budget{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px}
+.budget .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.bbar{height:8px;border-radius:6px;background:rgba(230,237,243,.09);overflow:hidden}
+.bbar i{display:block;height:100%;border-radius:6px;background:var(--success);transition:width .3s var(--ease),background .3s}
+.budget.warn .bbar i{background:var(--accent)}.budget.bad .bbar i{background:var(--danger)}
+.budget .btn.wide{margin-top:4px}
