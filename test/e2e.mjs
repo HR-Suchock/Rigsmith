@@ -31,7 +31,7 @@ await page.waitForTimeout(300); await shot('04-bench-built');
 const rejected = await page.evaluate(() => { const G = __rigsmith; const it = G.giveItem('cpu:r5-7600'); return G.install('cpu', it.uid); });
 assert.equal(rejected, false, 'AM5 CPU rejected on AM4 board');
 // power on
-await click('[data-act=power]'); await page.waitForSelector('.mon'); await page.waitForTimeout(1200); await shot('05-boot'); await click('#mskip'); await page.waitForSelector('#mclose:not([hidden])', { timeout: 15000 }); await click('#mclose'); await page.waitForSelector('.mon', { state: 'detached' }); assert.ok(await page.evaluate(() => __rigsmith.get().build.powered), 'booted');
+await click('[data-act=power]'); await page.waitForSelector('.asmlist'); assert.ok(await page.locator('.mon').count() === 0, 'power is blocked until assembled'); await shot('04b-assembly'); await page.evaluate(() => { const G = window.__rigsmith; for (const s of G.asmPending()) G.doneAsm(s.id, 0.9); }); await click('[data-act=close]'); await page.waitForTimeout(200); await click('[data-act=power]'); await page.waitForSelector('.mon'); await page.waitForTimeout(1200); await shot('05-boot'); await click('#mskip'); await page.waitForSelector('#mclose:not([hidden])', { timeout: 15000 }); await click('#mclose'); await page.waitForSelector('.mon', { state: 'detached' }); assert.ok(await page.evaluate(() => __rigsmith.get().build.powered), 'booted');
 // benchmark
 await click('[data-act=bench-run]'); await page.waitForSelector('.score', { timeout: 8000 }); await shot('06-bench'); await click('.sheet-card [data-act=close].btn');
 // deliver
@@ -90,7 +90,7 @@ await back(); await page.waitForSelector('.toast:has-text("again to exit")', { t
 assert.ok(page.url().startsWith('http://127.0.0.1'), 'still in the app');
 // settings: accent, volume, toggles
 await click('[data-act=opensettings]');
-await click('[data-act=accent][data-v=cyan]'); assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#35d0ff');
+assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#ffb020');
 await click('[data-act=toggle][data-v=music]'); assert.equal(await page.evaluate(() => __rigsmith.get().settings.music), false);
 await page.evaluate(() => { const r = document.querySelector('[data-set=musicVol]'); r.value = 20; r.dispatchEvent(new Event('input', { bubbles: true })); });
 assert.equal(await page.evaluate(() => __rigsmith.get().settings.musicVol), 0.2);

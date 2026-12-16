@@ -1,0 +1,12 @@
+import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright');
+const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }); const errs = [];
+p.on('pageerror', e => errs.push(e.message));
+await p.goto('http://localhost:8099/'); await p.waitForTimeout(600);
+await p.evaluate(() => { const G = __rigsmith; G.get().settings.intro = false; G.get().money = 90000; G.get().xp = 5000; G.get().day0 -= 40 * 15 * 60000; G.get().up.mine = 2; G.save(false); }); await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(1500);
+await p.screenshot({ path: 'test/shots/home15.png' });
+await p.click('.tabs [data-v=more]'); await p.screenshot({ path: 'test/shots/more15.png' });
+await p.click('[data-act=moretab][data-v=mine]'); await p.waitForTimeout(200); await p.screenshot({ path: 'test/shots/mine15.png' });
+console.log('badge', await p.locator('.badge').count(), await p.locator('.badge').allInnerTexts());
+await p.click('[data-act=openinbox]'); await p.waitForTimeout(300); console.log('msgs', await p.locator('.msg').count(), 'badge after', await p.locator('.badge').count());
+await p.click('.tabs [data-v=shop]'); await p.waitForTimeout(200); await p.locator('.chips').evaluate(e => e.scrollLeft = 300); await p.locator('.cat').nth(6).click(); await p.waitForTimeout(300); console.log('chip scroll kept', await p.locator('.chips').evaluate(e => e.scrollLeft));
+console.log(errs.length ? errs : 'no errors'); await b.close();

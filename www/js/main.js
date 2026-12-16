@@ -1,5 +1,5 @@
 import * as G from './state.js';
-import { render, toast, applySettings, onBackPressed } from './ui.js';
+import { render, toast, applySettings, onBackPressed, refreshHud, startTutorial } from './ui.js';
 import * as audio from './audio.js';
 import { runIntro } from './intro.js';
 
@@ -47,10 +47,11 @@ const begin = async () => {
   render();
   const off = G.offlineEarnings();
   if (off) setTimeout(() => toast(`Your techs earned ${G.fmt(off.gain)} while you were away`, 'good'), 500);
+  if (!G.get().tutDone && !navigator.webdriver) setTimeout(startTutorial, 700);
   const un = G.unreadNews(); if (un) setTimeout(() => toast(`${un} new market news`, 'info'), 900);
 };
 render();
 begin();
-setInterval(() => { G.tick(1); G.get().lastSeen = Date.now(); if (G.incomePerMin() > 0) render(); }, 1000);
+setInterval(() => { G.tick(1); G.get().lastSeen = Date.now(); refreshHud(); }, 1000);
 setInterval(() => { G.ensureJobs(); G.save(false); }, 30000);
 window.__rigsmith = G; // handy for debugging and tests

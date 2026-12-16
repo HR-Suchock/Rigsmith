@@ -38,3 +38,11 @@ Evidence: ads/monetisation theme, several reviews, two sources (thin).
 - Inbox (inbox.js): haggling for parts, advice with upsell commission, custom build orders. Black market: unreleased leaks and premium stock with risks.
 - Bank: monthly interest (30 game days), card fees/interest, loan installments, deposit and withdraw by amount.
 - Power button is a circular icon button; PC start sound added.
+
+## v1.5
+- Fixed screen jumping after an AI lease (per-second full repaint replaced by a HUD-only refresh), horizontal chip bars keep their scroll, open sheets no longer replay their animation, search clears on tap, screens open at the top.
+- Orders have a parts-cost limit (shown on the card and checked in the requirements); inbox orders are accepted like normal orders; collector offers of 30,000 to 50,000 at level 9+. Inbox badge counts only real messages.
+- Mining room is its own screen in More; Settings is a tile in More and the gear in the top bar; settings redesigned with fixed default theme and music.
+- Top bar redesigned (level ring, cash, day and clock, mail, gear); home has an animated board hero with the date.
+- Bench: tap RAM, M.2, CPU-side or GPU areas of the board; debug LEDs (CPU, RAM, VGA, BOOT); screws and cables drawn on the board; assembly steps (screws, cables, thermal paste) required before power on.
+- Guided tutorial with the mascot Ren (replay from Settings). BIOS setup screen (tabs) and richer Windows and Linux desktops with a system window.

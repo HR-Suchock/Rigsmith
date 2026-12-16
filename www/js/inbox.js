@@ -14,8 +14,8 @@ const hs = (...a) => { let h = 2166136261; for (const c of a.join('|')) { h ^= c
 const rr = (...a) => (hs(...a) % 10000) / 10000;
 const box = () => { const S = G.get(); if (!S.inbox) S.inbox = { msgs: [], seen: 0, last: -1, n: 1 }; return S.inbox; };
 export const messages = () => box().msgs.slice().sort((a, b) => b.d - a.d);
-export const unread = () => { const b = box(); return b.msgs.filter(m => m.d > b.seen && !m.done).length + b.msgs.filter(m => !m.done && m.d <= b.seen && m.system).length * 0; };
-export const markSeen = () => { const b = box(); b.seen = G.day(); G.save(false); };
+export const unread = () => box().msgs.filter(m => !m.done && !m.read).length;
+export const markSeen = () => { const b = box(); b.msgs.forEach(m => { m.read = true; }); b.seen = G.day(); G.save(false); };
 export const open = () => box().msgs.filter(m => !m.done).length;
 
 function make(d, k) {
@@ -33,8 +33,9 @@ function make(d, k) {
     return { id, d, exp: d + 8, from: nm, type: 'advice', cat, use: use.label, budget, text: `I want a new ${NAMEC[cat]} for ${use.label}. My budget is ${G.fmt0(budget)}. What do you recommend? I might spend a bit more if it is worth it.` };
   }
   // custom order
+  if (lvl >= 9 && rr('el', d, k) < 0.3) { const bud = Math.round((30000 + rr('eb', d, k) * 20000) / 500) * 500; const use = USES[hs('ue', d, k) % 4 + (hs('ue', d, k) % 4 === 2 ? 1 : 0)]; return { id, d, exp: d + 14, from: nm + ' (collector)', type: 'custom', elite: true, use: use.label, tier: G.maxTier(), budget: bud, wants: ['rgb', 'win', 'wifi'].slice(0, 2 + (rr('ew', d, k) < 0.5 ? 1 : 0)), text: `Money is no object. I want the best PC you can build for ${use.label}, up to ${G.fmt0(bud)}. RGB, Windows and top-tier everything. Do not cut corners.` }; }
   const use = USES[hs('u2', d, k) % USES.length]; const t = Math.max(1, Math.min(G.maxTier(), 1 + Math.floor(rr('tt', d, k) * (G.maxTier() + 0.4))));
-  const budget = Math.round((350 + t * 450 + rr('bb', d, k) * 300) / 10) * 10;
+  const budget = Math.round(G.refCost(TIERS[t]) * (1.4 + rr('bb', d, k) * 0.3) / 10) * 10;
   const wants = []; if (rr('w', d, k) < 0.5) wants.push('wifi'); if (rr('rg', d, k) < 0.5) wants.push('rgb'); if (use.id !== 'office' && rr('ww', d, k) < 0.4) wants.push('win');
   const nice = { wifi: 'built-in Wi-Fi', rgb: 'RGB lighting', win: 'Windows installed' };
   return { id, d, exp: d + 10, from: nm, type: 'custom', use: use.label, tier: t, budget, wants, text: `I'd like you to build me a PC for ${use.label}. Budget: ${G.fmt0(budget)}${wants.length ? '. Must have: ' + wants.map(w => nice[w]).join(', ') : ''}. Can you do it?` };
@@ -88,7 +89,8 @@ export function acceptCustom(id) {
   const tier = TIERS[m.tier]; const cpu = BY_ID[tier.cpu], gpu = BY_ID[tier.gpu]; const use = USES.find(u => u.label === m.use) || USES[0];
   const ram = Math.max(use.ram || 0, tier.ram.reduce((n, x) => n + BY_ID[x].gb, 0)), sto = tier.drives.reduce((n, x) => n + BY_ID[x].gb, 0);
   const req = { cpu: Math.round(cpu.perf * 0.9 * (0.6 + 0.4 * use.cpu)), gpu: Math.round(gpu.perf * 0.9 * (0.4 + 0.6 * Math.min(1, use.gpu))), mt: Math.round(cpu.mt * 0.85), ram, storage: sto, ssd: true, os: true };
+  if (m.elite) { req.cpu = Math.round(req.cpu * 1.1); req.gpu = Math.round(req.gpu * 1.1); req.mt = Math.round(req.mt * 1.1); req.style = 2; }
   if (m.wants.includes('wifi')) req.wifi = true; if (m.wants.includes('rgb')) req.style = 1; if (m.wants.includes('win')) req.win = true;
-  const d = G.day(); const job = { id: S.jobN++, kind: 'build', client: m.from, persona: 'custom client', tier: m.tier, title: `Custom PC for ${m.use}`, brief: `${m.from} asked for a PC for ${m.use}.`, req, pay: m.budget, exp: d + 20, xp: 40 + m.tier * 25, custom: true };
-  S.jobs.push(job); G.save(); reply(m, `Order accepted. It is in your Orders tab (pays ${G.fmt0(m.budget)}).`, true); G.toast('Custom order added to Orders', 'good'); return true;
+  const d = G.day(); const job = { budget: m.elite ? Math.round(m.budget * 0.9 / 100) * 100 : Math.max(Math.round(m.budget * 0.85 / 10) * 10, G.budgetFor(m.tier, 0)), id: S.jobN++, kind: 'build', client: m.from, persona: 'custom client', tier: m.tier, title: `Custom PC for ${m.use}`, brief: `${m.from} asked for a PC for ${m.use}.`, req, pay: m.budget, exp: d + 20, xp: 40 + m.tier * 25, custom: true };
+  S.jobs.push(job); const took = !S.activeId && G.accept(job.id); G.save(); reply(m, took ? `Order accepted and active. Build it on the Bench. Pays ${G.fmt0(m.budget)}, parts limit ${G.fmt0(job.budget)}.` : `Order added to your Orders tab. Finish your current order first. Pays ${G.fmt0(m.budget)}.`, true); G.toast(took ? 'Order accepted. Open the Bench' : 'Order added to Orders', 'good'); return true;
 }

@@ -22,7 +22,7 @@ const fresh = () => ({
   daily: { last: '', streak: 0 }, settings: { ...DEFAULT_SETTINGS },
   feed: { updated: null, fx: 120, items: {}, hist: {}, source: 'bundled' },
 });
-export const newBuild = () => ({ case: null, mobo: null, cpu: null, cooler: null, gpu: null, psu: null, ram: [], drives: [], fans: [], net: null, rgb: null, os: null, pasteQ: 0.85, tidy: 0, dust: 0, oc: { cpu: 0, gpu: 0 }, powered: false, look: { rgb: '#00e5ff' }, bios: { xmp: false, curve: 'balanced', rebar: false, drv: 0, bad: false }, osOk: null });
+export const newBuild = () => ({ case: null, mobo: null, cpu: null, cooler: null, gpu: null, psu: null, ram: [], drives: [], fans: [], net: null, rgb: null, os: null, pasteQ: 0.85, tidy: 0, dust: 0, oc: { cpu: 0, gpu: 0 }, powered: false, look: { rgb: '#00e5ff' }, bios: { xmp: false, curve: 'balanced', rebar: false, drv: 0, bad: false }, osOk: null, asm: { screws: false, cables: false, paste: false } });
 
 export function load() {
   try { const raw = localStorage.getItem(KEY); S = raw ? { ...fresh(), ...JSON.parse(raw) } : fresh(); } catch { S = fresh(); }
@@ -46,6 +46,7 @@ export function reset() { const keep = { ...S.settings }; S = fresh(); S.setting
 function seedMarket() { MK.setSeed(Math.floor(S.day0 / 1000)); setClock(() => Math.floor((Date.now() - S.day0) / DAY_MS)); }
 
 // ---------- time & market ----------
+export const clockText = () => { const f = ((Date.now() - S.day0) % DAY_MS) / DAY_MS * 24, h = Math.floor(f), m = Math.floor((f - h) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); };
 export const day = () => Math.floor((Date.now() - S.day0) / DAY_MS);
 export const level = () => { let l = 1, x = S.xp; while (x >= need(l)) { x -= need(l); l++; } return l; };
 export const need = l => Math.round(90 * Math.pow(l, 1.45));
@@ -150,13 +151,32 @@ export function install(slot, uid) {
   if (!part || part.cat !== slot) return false;
   const reason = fitReason(view(), slot, part);
   if (reason) { toast(reason, 'bad'); sfx('err'); return false; }
-  b.powered = false;
+  b.powered = false; resetAsm(slot);
   if (MULTI.includes(slot)) b[key(slot)].push(uid); else b[slot] = uid;
   if (slot === 'cpu') b.pasteQ = 0.85;
   const ej = pruneBuild();
   sfx('clack'); save();
   if (ej.length) toast(`${ej.length} part(s) no longer fit and were removed`, 'warn');
   return true;
+}
+export const asmOf = b => b.asm || (b.asm = { screws: true, cables: true, paste: true });
+const ASM_SLOTS = { screws: ['mobo', 'case'], cables: ['psu', 'mobo', 'gpu', 'drive'], paste: ['cpu', 'cooler'] };
+function resetAsm(slot) { const a = asmOf(S.build); for (const [k, list] of Object.entries(ASM_SLOTS)) if (list.includes(slot)) a[k] = false; }
+/** The setup jobs a build still needs before it can be powered on. */
+export function asmSteps(v = view(), b = S.build) {
+  const a = asmOf(b);
+  return [
+    { id: 'screws', label: 'Screw the board in', hint: 'Fasten the motherboard to the case standoffs', need: !!(v.case && v.mobo), done: a.screws },
+    { id: 'cables', label: 'Connect the cables', hint: 'Power supply to board, CPU and graphics card, plus drives', need: !!(v.mobo && v.psu), done: a.cables },
+    { id: 'paste', label: 'Apply thermal paste', hint: 'Spread paste on the processor before the cooler goes on', need: !!(v.cpu && v.cooler), done: a.paste },
+  ];
+}
+export const asmPending = () => asmSteps().filter(x => x.need && !x.done);
+export function doneAsm(id, q) {
+  const a = asmOf(S.build); a[id] = true;
+  if (id === 'cables') S.build.tidy = Math.max(0, Math.min(1, q));
+  if (id === 'paste') S.build.pasteQ = Math.min(1, q * 0.9 + 0.05);
+  S.build.powered = false; save();
 }
 export function pruneBuild() {
   const out = [], b = S.build;
@@ -169,7 +189,7 @@ export function pruneBuild() {
   return out;
 }
 export function remove(slot, uid) {
-  const b = S.build; b.powered = false;
+  const b = S.build; b.powered = false; resetAsm(slot);
   if (MULTI.includes(slot)) b[key(slot)] = b[key(slot)].filter(u => u !== uid); else b[slot] = null;
   const ej = pruneBuild();
   if (slot === 'cpu') b.pasteQ = 0.85;
@@ -251,7 +271,10 @@ export function ensureJobs() {
   let guard = 0;
   while (S.jobs.filter(j => j.id !== S.activeId).length < cap && guard++ < 12) S.jobs.push(makeJob(r, d));
 }
-function makeJob(r, d) {
+export const budgetFor = (tier, pay) => Math.round(Math.max(pay * 0.9, refCost(TIERS[tier]) * 1.25) / 10) * 10;
+export function buildCost(v = view()) { let n = 0; for (const x of Object.values(v)) for (const p of (Array.isArray(x) ? x : [x])) if (p && p.id && BY_ID[p.id]) n += priceUSD(p.id); return n; }
+function makeJob(r, d) { const j = makeJob0(r, d); if (j.kind === 'build' && !j.budget) j.budget = budgetFor(j.tier, j.pay); return j; }
+function makeJob0(r, d) {
   const vip = S.rep >= 40 && level() >= 3 && r() < 0.2, urgent = !vip && level() >= 2 && r() < 0.18;
   let tier = Math.max(1, Math.min(maxTier(), 1 + Math.floor(r() * (maxTier() + 0.4)))); if (vip) tier = Math.min(7, maxTier() + 1);
   const t = TIERS[tier], name = FIRST[Math.floor(r() * FIRST.length)] + ' ' + LAST[Math.floor(r() * LAST.length)];
@@ -298,6 +321,7 @@ export function checkReq(j, v = view(), bm) {
     ['Operating system installed', !!v.os],
     ['Stays below 90 °C', bootOk && bm.temps.cpu < 90 && bm.temps.gpu < 90],
   ];
+  if (j.budget) { const c = buildCost(v); rows.push([`Parts cost under ${fmt0(j.budget)} (now ${fmt0(c)})`, c <= j.budget]); }
   if (r.win) rows.push(['Runs Windows', !!(v.os && v.os.win)]);
   if (r.wifi) rows.push(['Has Wi-Fi (board or card)', hasWifi(v)]);
   if (r.style) rows.push(['Looks the part: style ≥ ' + r.style, styleScore(v) >= r.style]);

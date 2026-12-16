@@ -15,13 +15,13 @@ async function crawl(label, restore) {
   const n = await page.locator('main [data-act]').count();
   for (let i = 0; i < n; i++) {
     const el = page.locator('main [data-act]').nth(i); if (!(await el.count())) break;
-    const act = await el.getAttribute('data-act'); if (SKIP.has(act) || act === 'reset') continue;
+    const act = await el.getAttribute('data-act', { timeout: 1500 }).catch(() => null); if (!act) continue; if (SKIP.has(act) || act === 'reset') continue;
     if (!(await el.isVisible({ timeout: 800 }).catch(() => false)) || (await el.isDisabled({ timeout: 800 }).catch(() => true))) continue;
     try { await el.click({ timeout: 1500, force: true }); pressed++; } catch { }
     await page.waitForTimeout(60);
     // press every button inside an opened sheet too
     const m = await page.locator('#sheet [data-act]').count();
-    for (let j = 0; j < Math.min(m, 14); j++) { const s = page.locator('#sheet [data-act]').nth(j); if (!(await s.count())) break; const sa = await s.getAttribute('data-act'); if (['close', 'yes', 'doimport', 'copy', 'sellinst', 'sellpc', 'mine', 'teardown'].includes(sa)) continue; try { await s.click({ timeout: 800, force: true }); pressed++; } catch { } await page.waitForTimeout(40); if (!(await page.locator('#sheet.open').count())) break; }
+    for (let j = 0; j < Math.min(m, 14); j++) { const s = page.locator('#sheet [data-act]').nth(j); if (!(await s.count())) break; const sa = await s.getAttribute('data-act', { timeout: 1500 }).catch(() => null); if (!sa) continue; if (['close', 'yes', 'doimport', 'copy', 'sellinst', 'sellpc', 'mine', 'teardown'].includes(sa)) continue; try { await s.click({ timeout: 800, force: true }); pressed++; } catch { } await page.waitForTimeout(40); if (!(await page.locator('#sheet.open').count())) break; }
     await close(); await page.waitForTimeout(40); if (restore) await restore();
     // return to the same screen
     if (!(await page.locator('.hud').count())) throw new Error('app disappeared after ' + label + ' ' + act);

@@ -21,6 +21,18 @@ export function renderRig(v, o = {}) {
     s += `<rect x="${mx + mw * 0.1}" y="${my + mh * 0.5}" width="${mw * 0.35}" height="${mh * 0.12}" rx="3" fill="#25352e"/><text x="${mx + 10}" y="${my + mh - 8}" font-size="8" fill="#6fae93">${v.mobo.socket} · ${v.mobo.ram}</text></g>`;
   } else s += ph(mx, my, mw, mh, 'MOTHERBOARD', 'mobo');
   const cx = mx + mw * 0.12, cy = my + mh * 0.1, cs = 60;
+  // big invisible tap areas on the board, drawn first so real parts sit on top of them
+  const asm = o.asm || { screws: true, cables: true, paste: true };
+  if (v.mobo) {
+    const rxz = mx + mw * 0.66;
+    s += `<g class="zone"><rect data-slot="cooler" x="${cx - 18}" y="${cy - 18}" width="${cs + 36}" height="${cs + 36}" fill="transparent"/><rect data-slot="ram" x="${rxz - 6}" y="${my + mh * 0.04}" width="${v.mobo.slots * 14 + 8}" height="${mh * 0.44}" fill="transparent"/><rect data-slot="drive" x="${mx + mw * 0.08}" y="${my + mh * 0.48}" width="${mw * 0.4}" height="${mh * 0.2}" fill="transparent"/><rect data-slot="gpu" x="${mx}" y="${my + mh * 0.7}" width="${mw}" height="${mh * 0.28}" fill="transparent"/></g>`;
+    // mounting screws
+    for (const [sx, sy] of [[mx + 6, my + 6], [mx + mw - 6, my + 6], [mx + 6, my + mh - 6], [mx + mw - 6, my + mh - 6]]) s += `<circle cx="${sx}" cy="${sy}" r="3.4" fill="${asm.screws ? '#9aa7b4' : 'none'}" stroke="${asm.screws ? '#d3dbe3' : '#e0a030'}" stroke-width="1.2" ${asm.screws ? '' : 'stroke-dasharray="2 2"'}/>${asm.screws ? `<path d="M${sx - 2} ${sy}h4" stroke="#4a5666"/>` : ''}`;
+    // debug LEDs like a real board: CPU, DRAM, VGA, BOOT
+    const okc = !!v.cpu, okr = v.ram.length > 0, okg = !!v.gpu || !!(v.cpu && v.cpu.igpu), okb = okc && okr && !!v.psu && asm.cables && v.drives.length > 0;
+    const led = (x, lab, ok, need) => { const col = !pw ? '#33413a' : ok ? '#35e08a' : need ? '#ff5252' : '#ffb020'; return `<circle cx="${x}" cy="${my + mh - 13}" r="3" fill="${col}" ${pw ? `filter="url(#glow)"` : ''} ${pw && !ok ? 'class="blink"' : ''}/><text x="${x}" y="${my + mh - 4}" text-anchor="middle" font-size="5" fill="#6fae93">${lab}</text>`; };
+    s += led(mx + mw - 74, 'CPU', okc, true) + led(mx + mw - 56, 'RAM', okr, true) + led(mx + mw - 38, 'VGA', okg, true) + led(mx + mw - 20, 'BOOT', okb, true);
+  }
   // CPU (an empty cooler slot is drawn behind it so the chip stays tappable)
   s += '<!--CPH-->';
   if (v.mobo) {
@@ -74,6 +86,15 @@ export function renderRig(v, o = {}) {
   sata.forEach((d, i) => { s += `<g data-slot="drive" data-idx="s${i}"><rect x="${mx + mw + 12}" y="${54 + i * 44}" width="60" height="36" rx="4" fill="${d.kind === 'HDD' ? '#303842' : '#26323f'}" stroke="#566273"/><text x="${mx + mw + 20}" y="${54 + i * 44 + 15}" font-size="8" fill="#cdd6df">${d.kind === 'HDD' ? 'HDD' : 'SSD'}</text><text x="${mx + mw + 20}" y="${54 + i * 44 + 28}" font-size="8" fill="#9aa7b4">${d.gb >= 1000 ? d.gb / 1000 + 'TB' : d.gb + 'GB'}</text></g>`; });
   if (v.mobo && sata.length < v.mobo.sata && (mx + mw + 12 + 60 < 350)) s += ph(mx + mw + 12, 54 + sata.length * 44, 60, 36, 'SATA', 'drive', 'new');
   if (v.mobo && v.drives.filter(d => d.kind === 'NVME').length < v.mobo.m2) s += ph(mx + mw * 0.12, my + mh * 0.52 + v.drives.filter(d => d.kind === 'NVME').length * 15, mw * 0.32, 11, 'M.2', 'drive', 'newm');
+  // cables from the PSU, dashed grey and unplugged until the cable step is done
+  if (v.psu && v.mobo) {
+    const ox = 24 + (sfx ? 48 : 85), oy = py, cab = (d, col, w = 3) => `<path d="${d}" fill="none" stroke="${asm.cables ? col : '#6b7683'}" stroke-width="${w}" stroke-linecap="round" ${asm.cables ? '' : 'stroke-dasharray="4 5" opacity=".7"'} pointer-events="none"/>`;
+    s += cab(`M${ox - 30} ${oy} C ${ox - 30} ${oy - 40}, ${mx + mw + 8} ${oy - 60}, ${mx + mw - 2} ${my + mh * 0.55}`, '#e8b23a', 5);
+    s += cab(`M${ox - 10} ${oy} C ${ox - 10} ${oy - 120}, ${cx + cs} ${oy - 200}, ${cx + cs + 6} ${my + 4}`, '#3aa0e8', 3);
+    if (v.gpu) s += cab(`M${ox + 12} ${oy} C ${ox + 12} ${oy - 20}, ${mx + 60} ${oy - 10}, ${mx + 70} ${my + mh * 0.72 + 30}`, '#e85a5a', 3);
+    v.drives.filter(d => d.kind !== 'NVME').forEach((d, i) => { s += cab(`M${ox + 30} ${oy} C ${ox + 60} ${oy - 50}, ${mx + mw + 20} ${oy - 90}, ${mx + mw + 14} ${54 + i * 44 + 18}`, '#3ae0a0', 2.5); });
+    if (!asm.cables) s += `<g pointer-events="none"><circle cx="${mx + mw - 2}" cy="${my + mh * 0.55}" r="4" fill="none" stroke="#e0a030" class="pulse"/></g>`;
+  }
   // rear case fans
   const rgbc = o.rgbColor || '#00e5ff';
   if (c) {

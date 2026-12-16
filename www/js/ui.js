@@ -12,6 +12,9 @@ import { bootScreen, cancelBoot } from './boot.js';
 import { lineChart, barChart } from './charts.js';
 import { init as initScreens } from './screens.js';
 import * as IB from './inbox.js';
+import * as TUT from './tutorial.js';
+TUT.setNav(t => { if (!t) return; ui.tab = t; ui.more = null; sheet = null; render(); });
+export const startTutorial = TUT.start;
 
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,7 +25,8 @@ const snap = () => ({ tab: ui.tab, bench: ui.bench, more: ui.more, shop: ui.shop
 
 const IC = {
   plus: '<path d="M12 5v14M5 12h14"/>',
-  power: '<path d="M12 3v8"/><path d="M7.5 6.5a7.5 7.5 0 1 0 9 0"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', news: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>', bank: '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>', mask: '<path d="M4 6c5-2 11-2 16 0 0 7-3 12-8 14-5-2-8-7-8-14z"/><path d="M8 11h2M14 11h2"/>', brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 3 5 3 3 0 0 0 5 1V4a3 3 0 0 0-3 0zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-3 5 3 3 0 0 1-5 1"/>', box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>', cup: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M9 20h6"/>', chart: '<path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/>', star: '<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5L12 16.5 7.1 19.2 8 13.7 4 9.8l5.5-.8z"/>', back: '<path d="M15 5l-7 7 7 7"/>', tool: '<path d="M14 6a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9z"/>', contract: '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
+  cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+  power: '<path d="M12 3v8"/><path d="M7.5 6.5a7.5 7.5 0 1 0 9 0"/>', gear: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.5-2-3.4-2.3 1a7.7 7.7 0 0 0-1.7-1L15 3.5h-4l-.4 2.6a7.7 7.7 0 0 0-1.7 1l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a7.7 7.7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.7 7.7 0 0 0 1.7-1l2.3 1 2-3.4z"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', news: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>', bank: '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>', mask: '<path d="M4 6c5-2 11-2 16 0 0 7-3 12-8 14-5-2-8-7-8-14z"/><path d="M8 11h2M14 11h2"/>', brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 3 5 3 3 0 0 0 5 1V4a3 3 0 0 0-3 0zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-3 5 3 3 0 0 1-5 1"/>', box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>', cup: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M9 20h6"/>', chart: '<path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/>', star: '<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5L12 16.5 7.1 19.2 8 13.7 4 9.8l5.5-.8z"/>', back: '<path d="M15 5l-7 7 7 7"/>', tool: '<path d="M14 6a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9z"/>', contract: '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
   home: '<path d="M4 11l8-7 8 7v9H5z"/>', orders: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
   bench: '<path d="M14 6a4 4 0 0 0 5 5l-9 9a2.1 2.1 0 0 1-3-3l9-9z"/>', shop: '<path d="M4 5h2l2 10h9l2-7H7"/><circle cx="10" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
   more: '<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>',
@@ -60,7 +64,7 @@ export function spec(p) {
 // ---------- settings application ----------
 const ACCENTS = { amber: ['#ffb020', '#1a1203'], cyan: ['#35d0ff', '#02161c'], green: ['#3ddc97', '#04170d'], pink: ['#ff6fb5', '#25061a'], violet: ['#a78bfa', '#120a2a'] };
 export function applySettings() {
-  const s = G.get().settings, r = document.documentElement, a = ACCENTS[s.accent] || ACCENTS.amber;
+  const s = G.get().settings, r = document.documentElement; s.accent = 'amber'; s.track = 'lofi'; if (s.intro === undefined) s.intro = true; const a = ACCENTS.amber;
   r.style.setProperty('--accent', a[0]); r.style.setProperty('--on-accent', a[1]); r.classList.toggle('rm', !!s.reduceMotion);
   document.body.style.zoom = String((s.scale || 100) / 100);
   audio.configure({ sound: s.sound, music: s.music, master: s.master, musicVol: s.musicVol, sfxVol: s.sfxVol, track: s.track });
@@ -128,7 +132,8 @@ document.addEventListener('click', e => { if (Date.now() - dragEnd < 350 && e.ta
 document.addEventListener('wheel', e => { const w = e.target.closest && e.target.closest('#rigwrap'); if (!w) return; e.preventDefault(); const [x, y] = rel(w, e); zoomAt(x, y, Z.k * Math.exp(-e.deltaY * 0.0016)); }, { passive: false });
 
 // ---------- navigation (also drives the Android back button) ----------
-function go(patch) { navStack.push(snap()); if (navStack.length > 30) navStack.shift(); Object.assign(ui, patch); render(); }
+let fresh = false;
+function go(patch) { if ('tab' in patch || 'more' in patch) fresh = true; navStack.push(snap()); if (navStack.length > 30) navStack.shift(); Object.assign(ui, patch); render(); }
 export function back() {
   if (introActive()) { skipIntro(); return true; }
   if (cancelBoot()) return true;
@@ -151,22 +156,27 @@ function ask(title, text, yes, label = 'Yes') { pendingYes = yes; openSheet(titl
 function paintSheet() {
   const el = document.getElementById('sheet');
   if (!sheet) { el.innerHTML = ''; el.classList.remove('open'); document.body.classList.remove('noscroll'); return; }
-  el.classList.add('open'); document.body.classList.add('noscroll');
+  const was = el.classList.contains('open'); el.classList.add('open'); document.body.classList.add('noscroll');
   const keep = el.querySelector('.sheet-body'); const st = keep ? keep.scrollTop : 0;
-  el.innerHTML = `<div class="scrim" data-act="close"></div><section class="sheet-card" role="dialog" aria-modal="true" aria-label="${esc(sheet.title)}"><header><h2>${esc(sheet.title)}</h2><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></header><div class="sheet-body">${sheet.render()}</div></section>`;
+  el.innerHTML = `<div class="scrim" data-act="close"></div><section class="sheet-card${was ? ' still' : ''}" role="dialog" aria-modal="true" aria-label="${esc(sheet.title)}"><header><h2>${esc(sheet.title)}</h2><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></header><div class="sheet-body">${sheet.render()}</div></section>`;
   const nb = el.querySelector('.sheet-body'); if (nb) nb.scrollTop = st;
 }
 let rafPending = false;
 export function render() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; paint(); }); }
+const moneyHtml = () => { const inc = G.incomePerMin(); return `${esc(G.fmt0(G.get().money))}${inc ? `<small>+${esc(G.fmt0(inc))}/min</small>` : ''}`; };
+export function refreshHud() { const m = document.querySelector('.hud .money'); if (!m) return; const h = moneyHtml(); if (m.dataset.h !== h) { m.innerHTML = h; m.dataset.h = h; } const d = document.querySelector('.hud .hday'); if (d) d.textContent = `Day ${G.day() + 1} · ${G.clockText()}`; }
+const HS = '.chips, .seg.scroll, .hscroll';
 function paint() {
   if (gestureBusy()) { dirty = true; return; }
   const S = G.get(); G.ensureQuests();
-  const main = app.querySelector('main'); const st = main ? main.scrollTop : 0;
+  const main = app.querySelector('main'); const st = fresh ? 0 : (main ? main.scrollTop : 0); fresh = false;
+  const hs = [...app.querySelectorAll(HS)].map(e => e.scrollLeft);
   const [xp, xn] = G.xpInto(), inc = G.incomePerMin(), qd = G.questsDone();
-  app.innerHTML = `<header class="hud"><div class="brand">${markSvg({ cls: 'brand-mark' })}<span><b>Rig</b>smith</span></div><div class="hud-r"><div class="money" aria-label="Cash">${esc(G.fmt0(S.money))}${inc ? `<small>+${esc(G.fmt0(inc))}/min</small>` : ''}</div><button class="icon-btn hbtn" data-act="openinbox" aria-label="Inbox">${ico('mail')}${(IB.unread() + G.unreadNews()) ? `<i class="badge">${Math.min(9, IB.unread() + G.unreadNews())}</i>` : ''}</button><button class="icon-btn hbtn" data-act="opensettings" aria-label="Settings">${ico('gear')}</button><div class="lvl" title="Level ${G.level()}"><span>Lv ${G.level()}</span><i style="--p:${Math.round(xp / xn * 100)}%"></i></div></div></header>
+  app.innerHTML = `<header class="hud"><div class="lvlring" style="--p:${Math.round(xp / xn * 100)}" title="Level ${G.level()}" aria-label="Level ${G.level()}"><b>${G.level()}</b></div><div class="hmoney"><div class="money" aria-label="Cash">${moneyHtml()}</div><small class="hday">Day ${G.day() + 1} · ${esc(G.clockText())}</small></div><span class="hgrow"></span><button class="icon-btn hbtn" data-act="openinbox" aria-label="Inbox">${ico('mail')}${IB.unread() ? `<i class="badge">${Math.min(9, IB.unread())}</i>` : ''}</button><button class="icon-btn hbtn" data-act="opensettings" aria-label="Settings">${ico('gear')}</button></header>
   <main id="main" tabindex="-1">${views[ui.tab]()}</main>
   <nav class="tabs" aria-label="Main">${[['home', 'Home'], ['orders', 'Orders'], ['bench', 'Bench'], ['shop', 'Shop'], ['more', 'More']].map(([k, l]) => `<button data-act="tab" data-v="${k}" class="${ui.tab === k ? 'on' : ''}" aria-current="${ui.tab === k}">${ico(k)}<span>${l}</span>${(k === 'orders' && S.activeId) || (k === 'more' && qd) ? '<em></em>' : ''}</button>`).join('')}</nav>`;
   const nm = app.querySelector('main'); if (nm) nm.scrollTop = st;
+  app.querySelectorAll(HS).forEach((e, i) => { if (hs[i]) e.scrollLeft = hs[i]; });
   if (sheet) paintSheet();
   applyZ();
 }
@@ -175,11 +185,23 @@ const chip = (t, k = '') => `<span class="chip ${k}">${t}</span>`;
 const bar = p => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div>`;
 
 // ---------- HOME ----------
+function homeHero() {
+  const d = G.day(), wk = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d % 7], mo = Math.floor(d / 30) + 1, S = G.get(), n = G.news(1)[0];
+  const tr = [['M20 150h60l20-20h60', 0], ['M20 110h50l16 16h70', 0.4], ['M300 40h-70l-20 20h-60', 0.8], ['M300 90h-50l-14-14h-60', 1.2], ['M20 60h40l20 20h50', 1.6], ['M300 140h-60l-18-18h-50', 2]];
+  return `<section class="hero"><svg class="heroboard" viewBox="0 0 320 180" aria-hidden="true"><defs><linearGradient id="hb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c3329"/><stop offset="1" stop-color="#101c17"/></linearGradient></defs>
+    <rect x="6" y="6" width="308" height="168" rx="14" fill="url(#hb)" stroke="#2d4a3b"/>
+    ${tr.map(([p, dl]) => `<path d="${p}" class="trace" fill="none"/><path d="${p}" class="pulsetr" style="animation-delay:${dl}s" fill="none"/>`).join('')}
+    <rect x="128" y="62" width="64" height="56" rx="6" fill="#2b323c" stroke="#8a96a3"/><rect x="138" y="72" width="44" height="36" rx="4" fill="#9aa7b4" class="chipglow"/><text x="160" y="94" text-anchor="middle" font-size="9" font-weight="700" fill="#1d232b">RS</text>
+    ${[0, 1, 2, 3].map(i => `<rect x="${236 + i * 12}" y="24" width="7" height="46" rx="2" fill="#2b3340" stroke="#4a5666"/><rect x="${237 + i * 12}" y="24" width="5" height="4" rx="1" fill="#00e5ff" class="ramled" style="animation-delay:${i * 0.25}s"/>`).join('')}
+    <rect x="30" y="128" width="110" height="22" rx="4" fill="#1a1f27" stroke="#4a5666"/><circle cx="48" cy="139" r="7" fill="none" stroke="#5b6877" class="hfan"/><circle cx="82" cy="139" r="7" fill="none" stroke="#5b6877" class="hfan"/><circle cx="116" cy="139" r="7" fill="none" stroke="#5b6877" class="hfan"/>
+    <circle cx="274" cy="150" r="4" fill="#35e08a" class="blink"/><circle cx="258" cy="150" r="4" fill="#35e08a"/></svg>
+    <div class="herotxt"><div class="herodate"><b>Day ${d + 1}</b><span>${wk} · Month ${mo} · ${esc(G.clockText())}</span></div>${n ? `<button class="heronews" data-act="moretab" data-v="news"><span class="ntag">${esc(n.tag)}</span><span>${esc(n.title)}</span></button>` : ''}</div></section>`;
+}
 function homeView() {
   const S = G.get(), j = G.activeJob(), ev = G.marketEvent(), steps = G.guideSteps(), doneN = steps.filter(x => x[1]).length;
-  let h = '';
+  let h = homeHero();
   if (S.settings.hints && doneN < steps.length) h += card(`<div class="row"><h3>Getting started</h3><small>${doneN}/${steps.length}</small></div>${bar(doneN / steps.length * 100)}<ul class="check">${steps.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ico(ok ? 'check' : 'x')}${esc(l)}</li>`).join('')}</ul>`, 'hero');
-  if (j) h += card(`<div class="row"><div><h3>Current order</h3><p><b>${esc(j.title)}</b> for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><button class="btn primary wide" data-act="tab" data-v="bench">${j.kind === 'repair' ? 'Open repair desk' : 'Go to the bench'}</button>`);
+  if (j) h += card(`<div class="row"><div><h3>Current order</h3><p><b>${esc(j.title)}</b> for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}${j.budget ? chip('Limit ' + G.fmt0(j.budget)) : ''}</div><button class="btn primary wide" data-act="tab" data-v="bench">${j.kind === 'repair' ? 'Open repair desk' : 'Go to the bench'}</button>`);
   else h += card(`<h3>No active order</h3><p class="muted">${S.jobs.length} customers are waiting.</p><button class="btn primary wide" data-act="tab" data-v="orders">Browse orders</button>`);
   if (G.dailyReady()) h += card(`<div class="row"><div><h3>Daily bonus ready</h3><p class="muted">Streak: day ${Math.min(7, S.daily.streak + 1)}</p></div><button class="btn gold" data-act="daily">Claim</button></div>`);
   const qd = G.questsDone(); h += card(`<div class="row"><div><h3>Daily quests</h3><p class="muted small">${S.quests.list.filter(q => q.claimed).length}/3 claimed${qd ? ' · ' + qd + ' ready!' : ''}</p></div><button class="btn" data-act="goquests">Open</button></div>`);
@@ -196,7 +218,7 @@ function orderCard(j, active) {
   if (j.kind === 'build') { const r = j.req; reqs = `<ul class="reqs"><li>CPU ≥ ${r.cpu}</li><li>GPU ≥ ${r.gpu}</li><li>${r.ram} GB RAM</li><li>${gb(r.storage)} SSD</li>${r.win ? '<li>Windows</li>' : ''}${r.wifi ? '<li>Wi-Fi</li>' : ''}${r.style ? '<li>Style ≥ ' + r.style + '</li>' : ''}</ul>`; }
   else reqs = `<p class="muted">Symptom: ${esc(j.brief)}</p>`;
   const tags = (j.vip ? chip('VIP', 'gold') : '') + (j.urgent ? chip('Hurry', 'warn') : '');
-  return card(`<div class="row"><div><h3>${esc(j.title)} ${tags}</h3><p class="muted small">${esc(j.client)} · ${esc(j.persona)}</p></div><div class="right">${chip(G.fmt0(j.pay), 'gold')}<small class="muted">${j.kind === 'repair' ? 'Repair' : 'Build'} · T${j.tier}</small></div></div>${reqs}<div class="row"><small class="muted">${active ? 'In progress' : left + ' day' + (left === 1 ? '' : 's') + ' left'} · +${j.xp} XP</small>${active ? `<button class="btn" data-act="drop">Drop</button>` : `<button class="btn primary" data-act="accept" data-id="${j.id}" ${S.activeId ? 'disabled' : ''}>Accept</button>`}</div>`, active ? 'active' : '');
+  return card(`<div class="row"><div><h3>${esc(j.title)} ${tags}</h3><p class="muted small">${esc(j.client)} · ${esc(j.persona)}</p></div><div class="right">${chip(G.fmt0(j.pay), 'gold')}${j.budget ? chip('Limit ' + G.fmt0(j.budget)) : ''}<small class="muted">${j.kind === 'repair' ? 'Repair' : 'Build'} · T${j.tier}</small></div></div>${reqs}<div class="row"><small class="muted">${active ? 'In progress' : left + ' day' + (left === 1 ? '' : 's') + ' left'} · +${j.xp} XP</small>${active ? `<button class="btn" data-act="drop">Drop</button>` : `<button class="btn primary" data-act="accept" data-id="${j.id}" ${S.activeId ? 'disabled' : ''}>Accept</button>`}</div>`, active ? 'active' : '');
 }
 function ordersView() {
   const S = G.get(), a = G.activeJob(); G.ensureJobs();
@@ -217,6 +239,11 @@ function slotRows(b) {
     return `<div class="slot ${arr.length ? 'on' : ''}" data-act="slot" data-slot="${s}" tabindex="0" role="button">${ico(s, 'sico')}<div class="sbody"><b>${LABEL[s]}${arr.length > 1 ? ` <em>x${arr.length}</em>` : ''}</b><div class="chips2">${chips}</div></div><span class="sact">${ico(arr.length ? 'check' : 'plus')}</span></div>`;
   }).join('');
 }
+function asmCard(v) {
+  const st = G.asmSteps(v).filter(x => x.need); if (!st.length) return '';
+  const left = st.filter(x => !x.done).length;
+  return card(`<div class="row"><div><h3>Assembly</h3><p class="muted small">${left ? `${left} step${left > 1 ? 's' : ''} left before the PC can start` : 'Everything is assembled. Press the power button.'}</p></div>${chip(left ? `${st.length - left}/${st.length}` : 'Ready', left ? '' : 'good')}</div><ul class="asmlist">${st.map(x => `<li class="${x.done ? 'ok' : ''}"><span class="dot">${ico(x.done ? 'check' : 'tool')}</span><div><b>${x.label}</b><small class="muted">${x.hint}</small></div><button class="btn sm ${x.done ? '' : 'primary'}" data-act="asm" data-v="${x.id}">${x.done ? 'Redo' : 'Start'}</button></li>`).join('')}</ul>`, 'asmcard');
+}
 function benchView() {
   const seg = `<div class="seg">${[['build', 'Build'], ['repair', 'Repair desk']].map(([k, l]) => `<button data-act="benchtab" data-v="${k}" class="${ui.bench === k ? 'on' : ''}">${l}${k === 'repair' && G.activeJob() && G.activeJob().kind === 'repair' ? ' •' : ''}</button>`).join('')}</div>`;
   return seg + (ui.bench === 'repair' ? repairView() : buildView());
@@ -228,11 +255,11 @@ function buildView() {
   if (j && j.kind === 'build') {
     const bm = benchmark(v, ex), c = G.checkReq(j, v, bm);
     const met = c.rows.filter(r => r[1]).length, tot = c.rows.length;
-    h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><div class="reqhead"><span>${met} of ${tot} requirements met</span><div class="segbar">${c.rows.map(r => `<i class="${r[1] ? 'on' : ''}"></i>`).join('')}</div></div><ul class="reqgrid">${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}"><span class="dot">${ico(ok ? 'check' : 'x')}</span><span>${esc(l)}</span></li>`).join('')}</ul>`, 'active reqcard');
+    h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}${j.budget ? chip('Limit ' + G.fmt0(j.budget)) : ''}</div><div class="reqhead"><span>${met} of ${tot} requirements met</span><div class="segbar">${c.rows.map(r => `<i class="${r[1] ? 'on' : ''}"></i>`).join('')}</div></div><ul class="reqgrid">${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}"><span class="dot">${ico(ok ? 'check' : 'x')}</span><span>${esc(l)}</span></li>`).join('')}</ul>`, 'active reqcard');
   }
-  h += `<div class="rigwrap ${Z.k > 1.01 ? 'zoomed' : ''}" id="rigwrap"><div class="stage" id="stage">${renderRig(v, { powered: b.powered, dust: b.dust, rgbColor: b.look.rgb })}</div>${zoomControls()}</div><p class="hint">Tap any part to inspect it. Pinch or use + / − to zoom, drag to move.</p>`;
+  h += `<div class="rigwrap ${Z.k > 1.01 ? 'zoomed' : ''}" id="rigwrap"><div class="stage" id="stage">${renderRig(v, { powered: b.powered, dust: b.dust, rgbColor: b.look.rgb, asm: G.asmOf(b) })}</div>${zoomControls()}</div><p class="hint">Tap any part to inspect it. Pinch or use + / − to zoom, drag to move.</p>`;
   h += `<div class="stats"><div><small>Draw</small><b>${draw} W</b></div><div><small>PSU</small><b class="${v.psu && v.psu.watts < draw ? 'bad' : ''}">${v.psu ? v.psu.watts + ' W' : '–'}</b></div><div><small>Temp °C</small><b class="${t.cpu > 90 || t.gpu > 90 ? 'bad' : ''}">${v.cpu ? t.cpu : '–'} / ${v.gpu ? t.gpu : '–'}</b></div><div><small>RAM</small><b>${totalRam(v) || '–'} GB</b></div><div><small>Style</small><b>${styleScore(v).toFixed(1)}</b></div></div>`;
-  h += `<div class="powerrow"><button class="pwr ${b.powered ? 'on' : ''}" data-act="power" aria-label="${b.powered ? 'Restart' : 'Power on'}"><span class="pring"></span>${ico('power')}</button><div><b>${b.powered ? 'Running' : 'Press to power on'}</b><small class="muted">${b.powered ? 'Tap to restart the PC' : 'Runs the boot sequence'}</small></div></div><div class="btns"><button class="btn" data-act="bench-run">Benchmark</button><button class="btn" data-act="biossheet">BIOS</button><button class="btn" data-act="finish">Tune &amp; finish</button><button class="btn" data-act="shopfor" data-v="${firstMissing(v)}">Buy parts</button></div>`;
+  h += asmCard(v) + `<div class="powerrow"><button class="pwr ${b.powered ? 'on' : ''}" data-act="power" aria-label="${b.powered ? 'Restart' : 'Power on'}"><span class="pring"></span>${ico('power')}</button><div><b>${b.powered ? 'Running' : 'Press to power on'}</b><small class="muted">${b.powered ? 'Tap to restart the PC' : 'Runs the boot sequence'}</small></div></div><div class="btns"><button class="btn" data-act="bench-run">Benchmark</button><button class="btn" data-act="biossheet">BIOS</button><button class="btn" data-act="finish">Tune &amp; finish</button><button class="btn" data-act="shopfor" data-v="${firstMissing(v)}">Buy parts</button></div>`;
   if (j && j.kind === 'build') h += `<button class="btn gold wide" data-act="deliver">Deliver to ${esc(j.client)}</button>`;
   return h + `<h3 class="sec">Parts</h3><div class="slots">${slotRows(b)}</div>`;
 }
@@ -244,7 +271,7 @@ function repairView() {
   if (!j || j.kind !== 'repair') return card('<h3>No repair job</h3><p class="muted">Accept a repair order, then bring the PC here to diagnose it.</p><button class="btn primary wide" data-act="tab" data-v="orders">Browse orders</button>');
   const S = G.get(), v = G.repairPC(j), L = S.up.tool;
   const o = { dust: j.fault === 'dust' ? 1 : 0.08, tilt: j.fault === 'gpu_unseated', deadFan: j.fault === 'fan_dead', deadPsu: j.fault === 'psu_dead', powered: false };
-  let h = card(`<div class="row"><div><h3>${esc(j.client)}'s PC ${j.urgent ? chip('Hurry', 'warn') : ''}</h3><p class="muted small">${esc(j.persona)} · repair</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><p>${esc(j.brief)}</p>`, 'active');
+  let h = card(`<div class="row"><div><h3>${esc(j.client)}'s PC ${j.urgent ? chip('Hurry', 'warn') : ''}</h3><p class="muted small">${esc(j.persona)} · repair</p></div>${chip(G.fmt0(j.pay), 'gold')}${j.budget ? chip('Limit ' + G.fmt0(j.budget)) : ''}</div><p>${esc(j.brief)}</p>`, 'active');
   h += `<div class="rigwrap">${renderRig(v, o)}</div>`;
   h += `<h3 class="sec">Diagnose <small class="muted">${j.rep.clues.length} test(s) · ${j.rep.wrong} wrong fix(es)</small></h3><p class="muted small">Fewer tests and no wrong fixes earn more stars.</p><div class="tools">`;
   h += G.TOOLS.map(t => { const lock = t.lvl > L, used = j.rep.used[t.id]; const clue = j.rep.clues.find(c => c.tool === t.id); return `<button class="tool ${used ? 'used' : ''}" data-act="tool" data-id="${t.id}" ${lock || used ? 'disabled' : ''}>${lock ? ico('lock') : ''}<b>${t.name}</b><small>${lock ? 'Needs toolkit upgrade ' + t.lvl : used ? esc(clue.text) : esc(t.desc)}</small></button>`; }).join('') + '</div>';
@@ -287,14 +314,15 @@ function shopView() {
 const MORE_GROUPS = [
   ['Your shop', [['inv', 'Inventory', 'box'], ['up', 'Workshop', 'tool'], ['quests', 'Quests', 'star'], ['hall', 'Hall of fame', 'cup'], ['stats', 'Progress', 'chart']]],
   ['Market', [['news', 'News', 'news'], ['market', 'Used market', 'shop'], ['black', 'Black market', 'mask']]],
-  ['Money', [['bank', 'Bank', 'bank'], ['contracts', 'Contracts', 'contract'], ['ai', 'AI Lab', 'brain']]],
+  ['Money', [['bank', 'Bank', 'bank'], ['contracts', 'Contracts', 'contract'], ['mine', 'Mining room', 'cpu'], ['ai', 'AI Lab', 'brain']]],
+  ['App', [['settings', 'Settings', 'gear']]],
 ];
 const MORE_TITLE = Object.fromEntries([...MORE_GROUPS.flatMap(g => g[1]).map(([k, l]) => [k, l]), ['settings', 'Settings'], ['inbox', 'Inbox']]);
 function moreView() {
   if (!ui.more) {
-    return MORE_GROUPS.map(([g, items]) => `<h3 class="sec">${g}</h3><div class="tiles">${items.map(([k, l, i]) => `<button class="tile" data-act="moretab" data-v="${k}">${ico(i)}<span>${l}</span>${(k === 'quests' && G.questsDone()) ? '<em class="dotb"></em>' : ''}</button>`).join('')}</div>`).join('') + `<p class="hint">Settings are under the gear icon at the top.</p>`;
+    return MORE_GROUPS.map(([g, items]) => `<h3 class="sec">${g}</h3><div class="tiles">${items.map(([k, l, i]) => `<button class="tile" data-act="moretab" data-v="${k}">${ico(i)}<span>${l}</span>${(k === 'quests' && G.questsDone()) ? '<em class="dotb"></em>' : ''}</button>`).join('')}</div>`).join('') + `<p class="hint"></p>`;
   }
-  const views = { inv: invView, up: upView, quests: questsView, hall: hallView, market: marketView, stats: statsView, settings: settingsView, news: newsView, inbox: inboxView, ...SC.views };
+  const views = { inv: invView, up: upView, mine: mineView, quests: questsView, hall: hallView, market: marketView, stats: statsView, settings: settingsView, news: newsView, inbox: inboxView, ...SC.views };
   return `<div class="subhead"><button class="icon-btn" data-act="moretab" data-v="" aria-label="Back to menu">${ico('back')}</button><h2>${esc(MORE_TITLE[ui.more] || '')}</h2></div>` + (views[ui.more] || (() => ''))();
 }
 function invView() {
@@ -310,14 +338,24 @@ function invView() {
 function upView() {
   const S = G.get(); let h = '<h3 class="sec">Workshop</h3>';
   for (const [k, u] of Object.entries(G.UPG)) {
+    if (k === 'mine') continue;
     const lv = S.up[k], maxed = lv >= u.max;
     h += card(`<div class="row"><div><h3>${u.name} <small class="muted">Lv ${lv}/${u.max}</small></h3><p class="muted small">${u.desc}</p></div><button class="btn buy" data-act="upgrade" data-id="${k}" ${maxed ? 'disabled' : ''}>${maxed ? 'Maxed' : esc(G.fmt0(u.costs[lv]))}</button></div>`);
   }
-  h += `<h3 class="sec">Mining room <small class="muted">crypto is ${G.cryptoMood() > 1.2 ? 'booming' : G.cryptoMood() < 1 ? 'slumping' : 'steady'} (×${G.cryptoMood().toFixed(2)})</small></h3>`;
-  h += S.miners.length ? S.miners.map((m, i) => card(`<div class="row"><div><h3>${esc(m.name)}</h3><p class="muted small">${m.hash} hash · ${m.draw} W</p></div><div class="right"><b class="good">+${esc(G.fmt0(G.minerIncome(m)))}/min</b><button class="btn sm danger" data-act="stopmine" data-id="${i}">Scrap</button></div></div>`)).join('') : card(`<p class="muted small">${S.up.mine ? 'Build a PC with a graphics card, benchmark it, then open Tune &amp; finish › Move to mining room.' : 'Upgrade the mining room first.'}</p>`);
   h += `<h3 class="sec">Staff <small class="muted">earn while you're away (up to 6 h)</small></h3>`;
   h += G.TECHS.map((t, i) => card(`<div class="row"><div><h3>${t.name} <small class="muted">×${S.techs[i]}</small></h3><p class="muted small">+${esc(G.fmt0(t.rate))}/min each · needs level ${t.lvl}</p></div><button class="btn buy" data-act="hire" data-id="${i}" ${G.level() < t.lvl || S.techs[i] >= 8 ? 'disabled' : ''}>${esc(G.fmt0(G.techCost(i)))}</button></div>`)).join('');
   h += `<h3 class="sec">Decor</h3>` + G.DECOR.map(d => card(`<div class="row"><div><h3>${d.name}</h3><p class="muted small">${d.bonus}</p></div>${S.decor[d.id] ? chip('Owned') : `<button class="btn buy" data-act="decor" data-id="${d.id}">${esc(G.fmt0(d.cost))}</button>`}</div>`)).join('');
+  return h;
+}
+function mineView() {
+  const S = G.get(), u = G.UPG.mine, lv = S.up.mine, mood = G.cryptoMood(), tot = G.mineIncome();
+  const state = mood > 1.2 ? 'Booming' : mood < 1 ? 'Slumping' : 'Steady';
+  let h = card(`<div class="mineHead"><div><span class="ntag">Crypto market</span><h2>${state}</h2><p class="muted small">Coin price factor x${mood.toFixed(2)}. Rigs earn more when it booms and can lose money when power costs more than coins.</p></div><div class="mineStat"><b class="${tot > 0 ? 'good' : ''}">+${esc(G.fmt0(tot))}</b><small class="muted">per minute</small></div></div>`, 'minecard');
+  h += card(`<div class="row"><div><h3>Room capacity <small class="muted">${S.miners.length}/${lv} rigs</small></h3><p class="muted small">${u.desc}. ${lv ? '' : 'Buy the room first.'}</p></div><button class="btn buy" data-act="upgrade" data-id="mine" ${lv >= u.max ? 'disabled' : ''}>${lv >= u.max ? 'Maxed' : esc(G.fmt0(u.costs[lv]))}</button></div><div class="mineSlots">${Array.from({ length: u.max }, (_, i) => `<i class="${i < S.miners.length ? 'run' : i < lv ? 'free' : 'lock'}"></i>`).join('')}</div>`);
+  h += '<h3 class="sec">Running rigs</h3>';
+  h += S.miners.length ? S.miners.map((m, i) => card(`<div class="row"><div><h3>${esc(m.name)}</h3><p class="muted small">${m.hash} hash · ${m.draw} W</p></div><div class="right"><b class="${G.minerIncome(m) > 0 ? 'good' : 'bad'}">+${esc(G.fmt0(G.minerIncome(m)))}/min</b><button class="btn sm danger" data-act="stopmine" data-id="${i}">Scrap</button></div></div>`)).join('') : '<p class="muted">No rigs yet.</p>';
+  const ok = G.get().build && G.get().build.powered !== undefined;
+  h += card(`<h3>Add a rig</h3><p class="muted small">Build a PC on the Bench with a graphics card, then move it here. The PC is used up and earns passive income.</p><button class="btn primary" data-act="mine" ${S.miners.length >= lv ? 'disabled' : ''}>Move bench PC to mining room</button>`);
   return h;
 }
 function questsView() {
@@ -379,14 +417,15 @@ function statsView() {
 const rangeRow = (label, key, val, extra = '') => `<label class="field">${label}: <b id="v-${key}">${Math.round(val * (key === 'scale' ? 1 : 100))}${key === 'scale' ? '%' : '%'}</b><input type="range" data-set="${key}" min="${key === 'scale' ? 85 : 0}" max="${key === 'scale' ? 125 : 100}" step="${key === 'scale' ? 5 : 5}" value="${Math.round(val * (key === 'scale' ? 1 : 100))}" ${extra}></label>`;
 const toggle = (label, key, on, hint = '') => `<div class="row tg"><div><span>${label}</span>${hint ? `<small class="muted">${hint}</small>` : ''}</div><button class="btn sm ${on ? 'primary' : ''}" role="switch" aria-checked="${on}" data-act="toggle" data-v="${key}">${on ? 'On' : 'Off'}</button></div>`;
 function settingsView() {
-  const S = G.get(), s = S.settings, f = S.feed;
-  const swatches = Object.entries(ACCENTS).map(([k, [c]]) => `<button class="swatch ${s.accent === k ? 'on' : ''}" style="background:${c}" data-act="accent" data-v="${k}" aria-label="${k} theme"></button>`).join('');
-  return card(`<h3>Sound &amp; music</h3>${toggle('Sound effects', 'sound', s.sound)}${rangeRow('Effects volume', 'sfxVol', s.sfxVol)}${toggle('Music', 'music', s.music)}${rangeRow('Music volume', 'musicVol', s.musicVol)}${rangeRow('Master volume', 'master', s.master)}
-    <label class="field">Music track<select id="track">${audio.TRACK_LIST.map(t => `<option value="${t.id}" ${s.track === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label>${toggle('Vibration', 'haptics', s.haptics, 'Haptic feedback on supported phones')}`)
-    + card(`<h3>Display</h3><div class="row"><span>Currency</span><div class="seg tight"><button data-act="cur" data-v="USD" class="${s.cur === 'USD' ? 'on' : ''}">USD $</button><button data-act="cur" data-v="BDT" class="${s.cur === 'BDT' ? 'on' : ''}">BDT ৳</button></div></div><div class="row tg"><span>Accent colour</span><div class="swatches">${swatches}</div></div>${rangeRow('Interface size', 'scale', s.scale)}${toggle('Reduce motion', 'reduceMotion', s.reduceMotion, 'Fewer animations')}${toggle('Opening animation', 'intro', s.intro)}`)
-    + card(`<h3>Gameplay</h3>${toggle('Ask before dangerous actions', 'confirm', s.confirm, 'Take apart, scrap, reset')}${toggle('Show hints', 'hints', s.hints, 'Getting-started checklist')}<button class="btn wide" data-act="howto">How to play</button>`)
-    + card(`<h3>Save data</h3><div class="btns"><button class="btn" data-act="export">Export</button><button class="btn" data-act="import">Import</button><button class="btn danger" data-act="reset">Reset game</button></div>`)
-    + card(`<h3>About</h3><p class="muted small">Rigsmith ${APP_VERSION}. An original PC building and repair game. No ads. No purchases. Works offline.</p>`);
+  const S = G.get(), s = S.settings;
+  const sec = (ic, title, sub, body) => `<section class="card setsec"><header class="sethead"><span class="seti">${ico(ic)}</span><div><h3>${title}</h3><small class="muted">${sub}</small></div></header>${body}</section>`;
+  const seg = (act, cur, opts) => `<div class="seg tight">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  return `<div class="setprofile"><div class="lvlring" style="--p:${Math.round(G.xpInto()[0] / G.xpInto()[1] * 100)}"><b>${G.level()}</b></div><div><b>Rigsmith workshop</b><small class="muted">Level ${G.level()} · Day ${G.day() + 1} · Version ${APP_VERSION}</small></div></div>`
+    + sec('bell', 'Sound', 'Volume for effects and the built-in music', `${toggle('Sound effects', 'sound', s.sound)}${rangeRow('Effects volume', 'sfxVol', s.sfxVol)}${toggle('Music', 'music', s.music)}${rangeRow('Music volume', 'musicVol', s.musicVol)}${rangeRow('Master volume', 'master', s.master)}${toggle('Vibration', 'haptics', s.haptics, 'Haptic feedback on supported phones')}`)
+    + sec('cash', 'Display', 'Currency and size', `<div class="row"><span>Currency</span>${seg('cur', s.cur, [['USD', 'USD $'], ['BDT', 'BDT ৳']])}</div>${rangeRow('Interface size', 'scale', s.scale)}${toggle('Reduce motion', 'reduceMotion', s.reduceMotion, 'Fewer animations')}${toggle('Play intro', 'intro', s.intro !== false)}`)
+    + sec('star', 'Gameplay', 'Prompts and help', `${toggle('Ask before dangerous actions', 'confirm', s.confirm, 'Take apart, scrap, reset')}${toggle('Show hints', 'hints', s.hints, 'Getting-started checklist')}<div class="btns"><button class="btn" data-act="howto">How to play</button><button class="btn" data-act="tutorial">Replay tutorial</button></div>`)
+    + sec('box', 'Save data', 'Your progress lives on this phone. Export a code to back it up or move it to another phone.', `<div class="btns"><button class="btn" data-act="export">Export code</button><button class="btn" data-act="import">Import code</button></div><div class="btns"><button class="btn danger" data-act="reset">Reset game</button></div>`)
+    + sec('chart', 'About', 'Rigsmith', `<p class="muted small">An original PC building and repair game. No ads. No purchases. Works offline.</p>`);
 }
 const views = { home: homeView, orders: ordersView, bench: benchView, shop: shopView, more: moreView };
 
@@ -481,7 +520,7 @@ async function runBoot() {
   const S = G.get(), v = G.view(), ex = G.benchExtra(), r = boot(v, ex); S.build.powered = false; audio.play('pcstart'); G.save(false);
   const install = r.ok && S.build.osOk !== v.os.id;
   const speed = v.drives.length ? Math.max(...v.drives.map(d => d.speed)) : 100;
-  await bootScreen({ v, r, install, speed });
+  await bootScreen({ v, r, install, speed, bios: S.build.bios });
   S.build.powered = r.ok;
   if (r.ok) { S.build.osOk = v.os.id; G.noteBoot(); G.sfx('success'); } else G.sfx('crash');
   G.save(); render();
@@ -546,6 +585,13 @@ async function pasteFlow() {
   if (!G.hasPaste()) return G.toast('You need thermal paste. Buy some in the Shop.', 'warn');
   const q = await playPaste(); if (q < 0) return; const r = G.applyPaste(q); G.toast(r > 0.95 ? 'Perfect paste job' : 'Paste applied', 'good');
 }
+async function asmFlow(id) {
+  closeSheet(); let q = -1;
+  if (id === 'screws') q = await playScrews(); else if (id === 'cables') q = await playCables(); else if (id === 'paste') q = await playPaste();
+  if (q < 0) return; G.doneAsm(id, q); G.sfx('success');
+  const left = G.asmPending().length; G.toast(left ? `Done. ${left} step${left > 1 ? 's' : ''} left` : 'Assembly complete', 'good'); render();
+}
+function asmSheet() { openSheet('Finish the assembly', () => `<p class="muted small">A PC will not start until it is put together properly.</p><ul class="asmlist">${G.asmSteps().filter(x => x.need).map(x => `<li class="${x.done ? 'ok' : ''}"><span class="dot">${ico(x.done ? 'check' : 'tool')}</span><div><b>${x.label}</b><small class="muted">${x.hint}</small></div><button class="btn sm ${x.done ? '' : 'primary'}" data-act="asm" data-v="${x.id}">${x.done ? 'Redo' : 'Start'}</button></li>`).join('')}</ul>`); }
 async function cablesFlow() { closeSheet(); const q = await playCables(); if (q < 0) return; G.setTidy(q); G.toast(q > 0.8 ? 'Beautifully tidy' : 'Cables tidied', 'good'); }
 function repairPick(actionId) {
   const a = G.REPAIR_ACTIONS.find(x => x.id === actionId), S = G.get(); const cands = G.repairCandidates(a.cat);
@@ -580,7 +626,7 @@ const SC = initScreens({ card, chip, bar, esc, ico, openSheet, ask, closeSheet, 
 const acts = {
   ...SC.acts, bios_: SC.biosSheet, biossheet: () => SC.biosSheet(),
   close: () => closeSheet(), yes: () => { const f = pendingYes; closeSheet(); if (f) f(); },
-  tab: e => go(e.v === 'more' ? { tab: 'more', more: null } : { tab: e.v }), benchtab: e => go({ bench: e.v }), moretab: e => go({ tab: 'more', more: e.v || null }), opensettings: () => go({ tab: 'more', more: 'settings' }), openinbox: () => go({ tab: 'more', more: 'inbox' }), shopmode: e => go({ shop: e.v }),
+  tab: e => go(e.v === 'more' ? { tab: 'more', more: null } : { tab: e.v }), benchtab: e => go({ bench: e.v }), moretab: e => go({ tab: 'more', more: e.v || null }), tutorial: () => { go({ tab: 'home', more: null }); setTimeout(TUT.start, 200); }, opensettings: () => go({ tab: 'more', more: 'settings' }), openinbox: () => go({ tab: 'more', more: 'inbox' }), shopmode: e => go({ shop: e.v }),
   ibtake: e => { IB.takeCounter(+e.v, e.u); render(); }, iboffer: e => { IB.offer(+e.v, e.u, +e.m); render(); }, ibno: e => { IB.decline(+e.v); render(); }, ibrec: e => { IB.recommend(+e.v, e.p); render(); }, ibcustom: e => { IB.acceptCustom(+e.v); render(); },
   goquests: () => go({ tab: 'more', more: 'quests' }),
   cat: e => { ui.cat = e.v; ui.lim = 40; render(); }, showmore: () => { ui.lim = (ui.lim || 40) + 40; render(); },
@@ -603,7 +649,8 @@ const acts = {
   zin: () => zoomCenter(1.4), zout: () => zoomCenter(1 / 1.4), zfit: () => { Z.k = 1; Z.x = 0; Z.y = 0; applyZ(); },
   install: e => { if (G.install(e.slot, e.id)) closeSheet(); },
   unslot: e => { G.remove(e.slot, e.id); paintSheet(); },
-  power: () => runBoot(), 'bench-run': () => runBench(), tune: () => tuneSheet(), finish: () => finishSheet(), paste: () => pasteFlow(), cables: () => cablesFlow(), rgbpick: () => rgbSheet(),
+  asm: e => asmFlow(e.v),
+  power: () => { if (G.asmPending().length) { G.sfx('err'); asmSheet(); return; } runBoot(); }, 'bench-run': () => runBench(), tune: () => tuneSheet(), finish: () => finishSheet(), paste: () => pasteFlow(), cables: () => cablesFlow(), rgbpick: () => rgbSheet(),
   rgbset: e => { G.setRgb(e.v); paintSheet(); },
   sellpc: () => { const v = G.view(), bm = benchmark(v, G.benchExtra()); if (!bm.ok || bm.outcome !== 'stable') return G.toast('Make the PC boot and pass a benchmark first', 'bad'); ask('Sell this PC?', `Estimated offer: ${G.fmt(G.pcValue(v, bm))}. All its parts go with it.`, () => G.sellBuild(), 'Sell'); },
   mine: () => ask('Move to mining room?', 'The finished PC is consumed and starts earning passive income.', () => G.startMining(), 'Move it'),
@@ -631,6 +678,7 @@ document.addEventListener('click', e => {
   if (t.dataset.slot && t.closest('.rig')) partSheet(t.dataset.slot);
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.slot')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') back(); });
+document.addEventListener('focusin', e => { const t = e.target; if (t && t.id === 'q' && t.value) { t.value = ''; ui.q = ''; const l = document.getElementById('plist'); if (l) l.innerHTML = shopList(); } });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { ui.q = t.value; document.getElementById('plist').innerHTML = shopList(); }
