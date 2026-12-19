@@ -1,0 +1,102 @@
+name: Build Android APK and AAB
+
+# Runs only when you start it: Actions tab > Build Android APK and AAB > Run workflow.
+# Output: artifact "Rigsmith-release" with Rigsmith.apk (install on a phone) and Rigsmith.aab (Play Store).
+# Unit tests run first, so there is no separate test workflow. Nothing is released or published.
+#
+# Signing secrets (Settings > Secrets and variables > Actions). Use the SAME keystore every time,
+# that is what lets a new APK install over the old one and keep all game data:
+#   KEYSTORE_BASE64    the .jks file as base64   (also accepted: ANDROID_KEYSTORE_BASE64)
+#   KEYSTORE_PASSWORD  store password            (also accepted: STORE_PASSWORD, ANDROID_KEYSTORE_PASSWORD)
+#   KEY_ALIAS          key alias                 (also accepted: ANDROID_KEY_ALIAS)
+#   KEY_PASSWORD       key password, optional    (also accepted: ANDROID_KEY_PASSWORD, defaults to the store password)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Create Android project and app icons
+        run: |
+          npx cap add android
+          cp tools/MainActivity.java android/app/src/main/java/com/suchock/rigsmith/MainActivity.java
+          npx @capacitor/assets generate --android --iconBackgroundColor '#0d1117' --splashBackgroundColor '#0d1117'
+          npx cap sync android
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+
+      - name: Use a Maven Central mirror (avoids HTTP 429 from shared runners)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp tools/mirror.init.gradle ~/.gradle/init.d/mirror.init.gradle
+          cat >> ~/.gradle/gradle.properties <<'EOP'
+          org.gradle.internal.http.connectionTimeout=120000
+          org.gradle.internal.http.socketTimeout=120000
+          org.gradle.internal.repository.max.retries=8
+          org.gradle.internal.repository.initial.backoff=1000
+          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
+          EOP
+
+      - name: Build release APK and AAB (retries on network errors)
+        working-directory: android
+        run: |
+          for i in 1 2 3; do
+            ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace && exit 0
+            echo "::warning::Build attempt $i failed, retrying in 40 s"; sleep 40
+          done
+          exit 1
+
+      - name: Sign APK and AAB
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.STORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+            STORE_PASS="$KEYSTORE_PASSWORD"; ALIAS="$KEY_ALIAS"; KPASS="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          else
+            echo "::warning::No signing secrets found, using a throw-away key. This APK will NOT install over an older one: you would have to uninstall first and lose your save. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD and KEY_ALIAS (see the top of this file)."
+            STORE_PASS=rigsmith-temp; ALIAS=temp; KPASS=rigsmith-temp
+            keytool -genkeypair -keystore release.jks -alias $ALIAS -keyalg RSA -keysize 2048 -validity 10000 -storepass $STORE_PASS -keypass $KPASS -dname "CN=Rigsmith"
+          fi
+          BT=$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+          UNSIGNED=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          $ANDROID_HOME/build-tools/$BT/zipalign -f -p 4 "$UNSIGNED" aligned.apk
+          $ANDROID_HOME/build-tools/$BT/apksigner sign --ks release.jks --ks-key-alias $ALIAS --ks-pass pass:$STORE_PASS --key-pass pass:$KPASS --out Rigsmith.apk aligned.apk
+          $ANDROID_HOME/build-tools/$BT/apksigner verify --print-certs Rigsmith.apk | head -3
+          AAB=$(ls android/app/build/outputs/bundle/release/*.aab | head -1)
+          cp "$AAB" Rigsmith.aab
+          jarsigner -keystore release.jks -storepass "$STORE_PASS" -keypass "$KPASS" -sigalg SHA256withRSA -digestalg SHA-256 Rigsmith.aab "$ALIAS"
+          jarsigner -verify Rigsmith.aab | head -2
+          rm -f release.jks aligned.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rigsmith-release
+          path: |
+            Rigsmith.apk
+            Rigsmith.aab
