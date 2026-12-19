@@ -4,7 +4,7 @@ import { fitReason, totalRam, styleScore } from './compat.js';
 import { boot, benchmark, thermals, GAMES, rating } from './sim.js';
 import { renderRig } from './rig.js';
 import * as audio from './audio.js';
-import { playDust, playPaste, playScrews, playCables, cancelMini, miniOpen } from './minigames.js';
+import { playDust, playPaste, playScrews, playCables, playRam, playCmos, playFlash, playSocket, cancelMini, miniOpen } from './minigames.js';
 import { introActive, skipIntro } from './intro.js';
 import { APP_VERSION } from './config.js';
 import { markSvg } from './logo.js';
@@ -41,6 +41,9 @@ const IC = {
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', star: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
 };
 const ico = (n, c = '') => `<svg class="ico ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
+const ART = {"gpu": "<rect x=\"3\" y=\"14\" width=\"50\" height=\"24\" rx=\"3\" fill=\"#1b2027\" stroke=\"#3a4350\"/><rect x=\"5\" y=\"16\" width=\"46\" height=\"20\" rx=\"2\" fill=\"#2a313b\"/><circle cx=\"18\" cy=\"26\" r=\"8.5\" fill=\"#12161c\" stroke=\"#5b6672\"/><circle cx=\"38\" cy=\"26\" r=\"8.5\" fill=\"#12161c\" stroke=\"#5b6672\"/><g stroke=\"#8a96a3\" stroke-width=\"1.2\"><path d=\"M18 18.5v15M10.5 26h15M12.7 20.7l10.6 10.6M23.3 20.7L12.7 31.3\"/><path d=\"M38 18.5v15M30.5 26h15M32.7 20.7l10.6 10.6M43.3 20.7L32.7 31.3\"/></g><circle cx=\"18\" cy=\"26\" r=\"2\" fill=\"#ffb020\"/><circle cx=\"38\" cy=\"26\" r=\"2\" fill=\"#ffb020\"/><rect x=\"3\" y=\"38\" width=\"44\" height=\"4\" fill=\"#c9a24a\"/><rect x=\"48\" y=\"12\" width=\"5\" height=\"26\" rx=\"1\" fill=\"#5b6672\"/>", "cpu": "<rect x=\"8\" y=\"8\" width=\"40\" height=\"40\" rx=\"4\" fill=\"#9aa5b1\" stroke=\"#6b7683\"/><rect x=\"14\" y=\"14\" width=\"28\" height=\"28\" rx=\"3\" fill=\"#cfd6de\" stroke=\"#8a96a3\"/><path d=\"M14 14h7l-7 7z\" fill=\"#ffb020\"/><g fill=\"#c9a24a\"><rect x=\"12\" y=\"3\" width=\"2.4\" height=\"4\"/><rect x=\"12\" y=\"49\" width=\"2.4\" height=\"4\"/><rect x=\"18\" y=\"3\" width=\"2.4\" height=\"4\"/><rect x=\"18\" y=\"49\" width=\"2.4\" height=\"4\"/><rect x=\"24\" y=\"3\" width=\"2.4\" height=\"4\"/><rect x=\"24\" y=\"49\" width=\"2.4\" height=\"4\"/><rect x=\"30\" y=\"3\" width=\"2.4\" height=\"4\"/><rect x=\"30\" y=\"49\" width=\"2.4\" height=\"4\"/><rect x=\"36\" y=\"3\" width=\"2.4\" height=\"4\"/><rect x=\"36\" y=\"49\" width=\"2.4\" height=\"4\"/><rect x=\"42\" y=\"3\" width=\"2.4\" height=\"4\"/><rect x=\"42\" y=\"49\" width=\"2.4\" height=\"4\"/></g><text x=\"28\" y=\"31\" text-anchor=\"middle\" font-size=\"7\" fill=\"#4b5563\" font-weight=\"700\">CPU</text>", "ram": "<rect x=\"3\" y=\"20\" width=\"50\" height=\"16\" rx=\"2\" fill=\"#1d5a3a\" stroke=\"#2f6a49\"/><rect x=\"3\" y=\"12\" width=\"50\" height=\"10\" rx=\"2\" fill=\"#aeb8c4\" stroke=\"#6b7683\"/><g fill=\"#20262e\"><rect x=\"6.0\" y=\"25\" width=\"8\" height=\"7\" rx=\"1\"/><rect x=\"17.5\" y=\"25\" width=\"8\" height=\"7\" rx=\"1\"/><rect x=\"29.0\" y=\"25\" width=\"8\" height=\"7\" rx=\"1\"/><rect x=\"40.5\" y=\"25\" width=\"8\" height=\"7\" rx=\"1\"/></g><rect x=\"3\" y=\"36\" width=\"50\" height=\"3\" fill=\"#c9a24a\"/><rect x=\"12\" y=\"8\" width=\"32\" height=\"3\" rx=\"1.5\" fill=\"#00e5ff\" opacity=\".8\"/>", "mobo": "<rect x=\"6\" y=\"5\" width=\"44\" height=\"46\" rx=\"3\" fill=\"#1d5a3a\" stroke=\"#2f6a49\"/><rect x=\"14\" y=\"12\" width=\"16\" height=\"16\" rx=\"2\" fill=\"#aeb8c4\" stroke=\"#6b7683\"/><rect x=\"35\" y=\"10\" width=\"3\" height=\"18\" fill=\"#20262e\"/><rect x=\"40\" y=\"10\" width=\"3\" height=\"18\" fill=\"#20262e\"/><rect x=\"12\" y=\"36\" width=\"30\" height=\"3\" fill=\"#20262e\"/><rect x=\"14\" y=\"42\" width=\"14\" height=\"4\" rx=\"1\" fill=\"#46515f\"/><rect x=\"32\" y=\"42\" width=\"12\" height=\"4\" rx=\"1\" fill=\"#46515f\"/><rect x=\"46\" y=\"14\" width=\"3\" height=\"20\" fill=\"#f5c518\"/>", "psu": "<rect x=\"6\" y=\"10\" width=\"44\" height=\"36\" rx=\"3\" fill=\"#2a313b\" stroke=\"#46515f\"/><circle cx=\"28\" cy=\"28\" r=\"12\" fill=\"#12161c\" stroke=\"#5b6672\"/><g stroke=\"#8a96a3\"><path d=\"M28 17v22M17 28h22M20 20l16 16M36 20L20 36\"/></g><circle cx=\"28\" cy=\"28\" r=\"2.5\" fill=\"#ffb020\"/><rect x=\"40\" y=\"38\" width=\"8\" height=\"6\" fill=\"#0d1117\"/>", "cooler": "<rect x=\"12\" y=\"4\" width=\"32\" height=\"42\" rx=\"2\" fill=\"#aeb8c4\" stroke=\"#6b7683\"/><g stroke=\"#6b7683\"><path d=\"M12 8h32\"/><path d=\"M12 13h32\"/><path d=\"M12 18h32\"/><path d=\"M12 23h32\"/><path d=\"M12 28h32\"/><path d=\"M12 33h32\"/><path d=\"M12 38h32\"/><path d=\"M12 43h32\"/></g><rect x=\"14\" y=\"46\" width=\"28\" height=\"6\" fill=\"#b87333\"/><circle cx=\"28\" cy=\"25\" r=\"9\" fill=\"#12161c\" stroke=\"#5b6672\"/><circle cx=\"28\" cy=\"25\" r=\"2\" fill=\"#ffb020\"/>", "case": "<rect x=\"10\" y=\"3\" width=\"36\" height=\"50\" rx=\"3\" fill=\"#20262e\" stroke=\"#46515f\"/><rect x=\"14\" y=\"8\" width=\"28\" height=\"30\" rx=\"2\" fill=\"#10161d\" stroke=\"#2a323d\"/><circle cx=\"28\" cy=\"22\" r=\"8\" fill=\"none\" stroke=\"#5b6672\"/><circle cx=\"28\" cy=\"22\" r=\"1.8\" fill=\"#ffb020\"/><rect x=\"14\" y=\"42\" width=\"14\" height=\"3\" rx=\"1\" fill=\"#2a323d\"/><circle cx=\"38\" cy=\"43.5\" r=\"2.4\" fill=\"#3ddc97\"/>", "drive": "<rect x=\"4\" y=\"16\" width=\"48\" height=\"24\" rx=\"3\" fill=\"#2a313b\" stroke=\"#46515f\"/><rect x=\"8\" y=\"20\" width=\"30\" height=\"16\" rx=\"2\" fill=\"#1b2027\"/><text x=\"23\" y=\"31\" text-anchor=\"middle\" font-size=\"7\" fill=\"#8a96a3\" font-weight=\"700\">SSD</text><rect x=\"42\" y=\"22\" width=\"6\" height=\"12\" fill=\"#c9a24a\"/>", "fan": "<rect x=\"5\" y=\"5\" width=\"46\" height=\"46\" rx=\"5\" fill=\"#20262e\" stroke=\"#46515f\"/><circle cx=\"28\" cy=\"28\" r=\"18\" fill=\"#12161c\" stroke=\"#5b6672\"/><g fill=\"#5b6672\"><path d=\"M28 28L45.0 28.0Q34.1 33.2 28 28z\"/><path d=\"M28 28L33.3 44.2Q25.0 35.4 28 28z\"/><path d=\"M28 28L14.2 38.0Q20.0 27.4 28 28z\"/><path d=\"M28 28L14.2 18.0Q26.1 20.2 28 28z\"/><path d=\"M28 28L33.3 11.8Q34.8 23.8 28 28z\"/></g><circle cx=\"28\" cy=\"28\" r=\"4\" fill=\"#ffb020\"/>", "net": "<rect x=\"8\" y=\"22\" width=\"40\" height=\"16\" rx=\"2\" fill=\"#1d5a3a\" stroke=\"#2f6a49\"/><rect x=\"10\" y=\"38\" width=\"22\" height=\"4\" fill=\"#c9a24a\"/><path d=\"M42 22V8M36 22V12M48 22V12\" stroke=\"#cdd6df\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><rect x=\"14\" y=\"26\" width=\"10\" height=\"8\" rx=\"1\" fill=\"#20262e\"/>", "rgb": "<rect x=\"4\" y=\"22\" width=\"48\" height=\"12\" rx=\"6\" fill=\"#1b2027\" stroke=\"#46515f\"/><rect x=\"8\" y=\"26\" width=\"10\" height=\"4\" rx=\"2\" fill=\"#ff4d6d\"/><rect x=\"20\" y=\"26\" width=\"10\" height=\"4\" rx=\"2\" fill=\"#ffd166\"/><rect x=\"32\" y=\"26\" width=\"10\" height=\"4\" rx=\"2\" fill=\"#06d6a0\"/><rect x=\"44\" y=\"26\" width=\"5\" height=\"4\" rx=\"2\" fill=\"#4cc9f0\"/>", "os": "<circle cx=\"28\" cy=\"28\" r=\"22\" fill=\"#cfd6de\" stroke=\"#8a96a3\"/><circle cx=\"28\" cy=\"28\" r=\"7\" fill=\"#10161d\" stroke=\"#8a96a3\"/><path d=\"M28 6a22 22 0 0 1 20 13\" stroke=\"#4cc9f0\" stroke-width=\"3\" fill=\"none\"/><path d=\"M8 36a22 22 0 0 0 14 14\" stroke=\"#ffb020\" stroke-width=\"3\" fill=\"none\"/>", "paste": "<rect x=\"20\" y=\"4\" width=\"16\" height=\"12\" rx=\"2\" fill=\"#cdd6df\"/><path d=\"M18 16h20l-3 32h-14z\" fill=\"#8a96a3\" stroke=\"#5b6672\"/><rect x=\"24\" y=\"48\" width=\"8\" height=\"5\" fill=\"#ffb020\"/>"};
+const art = c => ART[c] ? `<svg class="art" viewBox="0 0 56 56" aria-hidden="true">${ART[c]}</svg>` : ico(c);
+
 const LABEL = { case: 'Case', mobo: 'Motherboard', cpu: 'Processor', cooler: 'CPU cooler', ram: 'Memory', gpu: 'Graphics card', psu: 'Power supply', drive: 'Storage', fan: 'Case fans', net: 'Wi-Fi card', rgb: 'Lighting', os: 'Operating system', paste: 'Thermal paste' };
 const gb = n => (n >= 1000 ? n / 1000 + ' TB' : n + ' GB');
 export function spec(p) {
@@ -165,7 +168,7 @@ function paintSheet() {
 let rafPending = false;
 export function render() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; paint(); }); }
 const moneyHtml = () => { const inc = G.incomePerMin(); return `${esc(G.fmt0(G.get().money))}${inc ? `<small>+${esc(G.fmt0(inc))}/min</small>` : ''}`; };
-export function refreshHud() { const m = document.querySelector('.hud .money'); if (!m) return; const h = moneyHtml(); if (m.dataset.h !== h) { m.innerHTML = h; m.dataset.h = h; } const d = document.querySelector('.hud .hday'); if (d) d.textContent = `Day ${G.day() + 1} · ${G.clockText()}`; }
+export function refreshHud() { const m = document.querySelector('.hud .money'); if (!m) return; const h = moneyHtml(); if (m.dataset.h !== h) { m.innerHTML = h; m.dataset.h = h; } const d = document.querySelector('.hud .hday'); if (d) d.textContent = `${G.dateText(G.day())} · ${G.clockText()}`; }
 const HS = '.chips, .seg.scroll, .hscroll';
 function paint() {
   if (gestureBusy()) { dirty = true; return; }
@@ -173,7 +176,7 @@ function paint() {
   const main = app.querySelector('main'); const st = fresh ? 0 : (main ? main.scrollTop : 0); fresh = false;
   const hs = [...app.querySelectorAll(HS)].map(e => e.scrollLeft);
   const [xp, xn] = G.xpInto(), inc = G.incomePerMin(), qd = G.questsDone();
-  app.innerHTML = `<header class="hud"><div class="lvlring" style="--p:${Math.round(xp / xn * 100)}" title="Level ${G.level()}" aria-label="Level ${G.level()}"><b>${G.level()}</b></div><div class="hmoney"><div class="money" aria-label="Cash">${moneyHtml()}</div><small class="hday">Day ${G.day() + 1} · ${esc(G.clockText())}</small></div><span class="hgrow"></span><button class="icon-btn hbtn" data-act="openinbox" aria-label="Inbox">${ico('mail')}${IB.unread() ? `<i class="badge">${Math.min(9, IB.unread())}</i>` : ''}</button><button class="icon-btn hbtn" data-act="opensettings" aria-label="Settings">${ico('gear')}</button></header>
+  app.innerHTML = `<header class="hud"><div class="lvlring" style="--p:${Math.round(xp / xn * 100)}" title="Level ${G.level()}" aria-label="Level ${G.level()}"><b>${G.level()}</b></div><div class="hmoney"><div class="money" aria-label="Cash">${moneyHtml()}</div><small class="hday">${esc(G.dateText(G.day()))} · ${esc(G.clockText())}</small></div><span class="hgrow"></span><button class="icon-btn hbtn" data-act="openinbox" aria-label="Inbox">${ico('mail')}${IB.unread() ? `<i class="badge">${Math.min(9, IB.unread())}</i>` : ''}</button><button class="icon-btn hbtn" data-act="opensettings" aria-label="Settings">${ico('gear')}</button></header>
   <main id="main" tabindex="-1">${views[ui.tab]()}</main>
   <nav class="tabs" aria-label="Main">${[['home', 'Home'], ['orders', 'Orders'], ['bench', 'Bench'], ['shop', 'Shop'], ['more', 'More']].map(([k, l]) => `<button data-act="tab" data-v="${k}" class="${ui.tab === k ? 'on' : ''}" aria-current="${ui.tab === k}">${ico(k)}<span>${l}</span>${(k === 'orders' && S.activeId) || (k === 'more' && qd) ? '<em></em>' : ''}</button>`).join('')}</nav>`;
   const nm = app.querySelector('main'); if (nm) nm.scrollTop = st;
@@ -187,7 +190,7 @@ const bar = p => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, p
 
 // ---------- HOME ----------
 function homeHero() {
-  const d = G.day(), wk = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d % 7], mo = Math.floor(d / 30) + 1, S = G.get(), n = G.news(1)[0];
+  const d = G.day(), S = G.get(), n = G.news(1)[0];
   const tr = [['M20 150h60l20-20h60', 0], ['M20 110h50l16 16h70', 0.4], ['M300 40h-70l-20 20h-60', 0.8], ['M300 90h-50l-14-14h-60', 1.2], ['M20 60h40l20 20h50', 1.6], ['M300 140h-60l-18-18h-50', 2]];
   return `<section class="hero"><svg class="heroboard" viewBox="0 0 320 180" aria-hidden="true"><defs><linearGradient id="hb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c3329"/><stop offset="1" stop-color="#101c17"/></linearGradient></defs>
     <rect x="6" y="6" width="308" height="168" rx="14" fill="url(#hb)" stroke="#2d4a3b"/>
@@ -196,7 +199,7 @@ function homeHero() {
     ${[0, 1, 2, 3].map(i => `<rect x="${236 + i * 12}" y="24" width="7" height="46" rx="2" fill="#2b3340" stroke="#4a5666"/><rect x="${237 + i * 12}" y="24" width="5" height="4" rx="1" fill="#00e5ff" class="ramled" style="animation-delay:${i * 0.25}s"/>`).join('')}
     <rect x="30" y="128" width="110" height="22" rx="4" fill="#1a1f27" stroke="#4a5666"/><circle cx="48" cy="139" r="7" fill="none" stroke="#5b6877" class="hfan"/><circle cx="82" cy="139" r="7" fill="none" stroke="#5b6877" class="hfan"/><circle cx="116" cy="139" r="7" fill="none" stroke="#5b6877" class="hfan"/>
     <circle cx="274" cy="150" r="4" fill="#35e08a" class="blink"/><circle cx="258" cy="150" r="4" fill="#35e08a"/></svg>
-    <div class="herotxt"><div class="herodate"><b>Day ${d + 1}</b><span>${wk} · Month ${mo} · ${esc(G.clockText())}</span></div>${n ? `<button class="heronews" data-act="moretab" data-v="news"><span class="ntag">${esc(n.tag)}</span><span>${esc(n.title)}</span></button>` : ''}</div></section>`;
+    <div class="herotxt"><div class="herodate"><b>${esc(G.dateText(d))}</b><span>${G.weekday(d)} · ${esc(G.clockText())}</span></div>${n ? `<button class="heronews" data-act="moretab" data-v="news"><span class="ntag">${esc(n.tag)}</span><span>${esc(n.title)}</span></button>` : ''}</div></section>`;
 }
 function homeView() {
   const S = G.get(), j = G.activeJob(), ev = G.marketEvent(), steps = G.guideSteps(), doneN = steps.filter(x => x[1]).length;
@@ -241,9 +244,9 @@ function slotRows(b) {
   }).join('');
 }
 function asmCard(v) {
-  const st = G.asmSteps(v).filter(x => x.need); if (!st.length) return '';
-  const left = st.filter(x => !x.done).length;
-  return card(`<div class="row"><div><h3>Assembly</h3><p class="muted small">${left ? `${left} step${left > 1 ? 's' : ''} left before the PC can start` : 'Everything is assembled. Press the power button.'}</p></div>${chip(left ? `${st.length - left}/${st.length}` : 'Ready', left ? '' : 'good')}</div><ul class="asmlist">${st.map(x => `<li class="${x.done ? 'ok' : ''}"><span class="dot">${ico(x.done ? 'check' : 'tool')}</span><div><b>${x.label}</b><small class="muted">${x.hint}</small></div><button class="btn sm ${x.done ? '' : 'primary'}" data-act="asm" data-v="${x.id}">${x.done ? 'Redo' : 'Start'}</button></li>`).join('')}</ul>`, 'asmcard');
+  const st = G.asmSteps(v).filter(x => x.need && !x.done); if (!st.length) return '';
+  const nxt = st[0];
+  return card(`<div class="row"><div><h3>Assembly</h3><p class="muted small">${esc(nxt.label)} before you continue</p></div>${chip(`${st.length} to do`, 'warn')}</div><ul class="asmlist">${st.map(x => `<li><span class="dot">${ico('tool')}</span><div><b>${x.label}</b><small class="muted">${x.hint}</small></div><button class="btn sm primary" data-act="asm" data-v="${x.id}">Start</button></li>`).join('')}</ul>`, 'asmcard');
 }
 function benchView() {
   const seg = `<div class="seg">${[['build', 'Build'], ['repair', 'Repair desk']].map(([k, l]) => `<button data-act="benchtab" data-v="${k}" class="${ui.bench === k ? 'on' : ''}">${l}${k === 'repair' && G.activeJob() && G.activeJob().kind === 'repair' ? ' •' : ''}</button>`).join('')}</div>`;
@@ -260,7 +263,7 @@ function buildView() {
   if (j && j.kind === 'build') {
     const bm = benchmark(v, ex), c = G.checkReq(j, v, bm);
     const met = c.rows.filter(r => r[1]).length, tot = c.rows.length;
-    h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><div class="reqhead"><span>${met} of ${tot} requirements met</span><div class="segbar">${c.rows.map(r => `<i class="${r[1] ? 'on' : ''}"></i>`).join('')}</div></div><ul class="reqgrid">${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}"><span class="dot">${ico(ok ? 'check' : 'x')}</span><span>${esc(l)}</span></li>`).join('')}</ul>${budgetBar(j, v)}`, 'active reqcard');
+    h += card(`<div class="row"><div><h3>${esc(j.title)}</h3><p class="muted small">for ${esc(j.client)}</p></div>${chip(G.fmt0(j.pay), 'gold')}</div><div class="reqhead"><span>${met} of ${tot} requirements met</span><div class="segbar">${c.rows.map(r => `<i class="${r[1] ? 'on' : ''}"></i>`).join('')}</div><button class="icon-btn reqtog ${ui.reqHide ? 'shut' : ''}" data-act="reqtog" aria-expanded="${!ui.reqHide}" aria-label="${ui.reqHide ? 'Show' : 'Hide'} order details">${ico('back')}</button></div><ul class="reqgrid" ${ui.reqHide ? 'hidden' : ''}>${c.rows.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}"><span class="dot">${ico(ok ? 'check' : 'x')}</span><span>${esc(l)}</span></li>`).join('')}</ul>${budgetBar(j, v)}`, 'active reqcard');
   }
   h += `<div class="rigwrap ${Z.k > 1.01 ? 'zoomed' : ''}" id="rigwrap"><div class="stage" id="stage">${renderRig(v, { powered: b.powered, dust: b.dust, rgbColor: b.look.rgb, asm: G.asmOf(b) })}</div>${zoomControls()}</div><p class="hint">Tap any part to inspect it. Pinch or use + / − to zoom, drag to move.</p>`;
   h += `<div class="stats"><div><small>Draw</small><b>${draw} W</b></div><div><small>PSU</small><b class="${v.psu && v.psu.watts < draw ? 'bad' : ''}">${v.psu ? v.psu.watts + ' W' : '–'}</b></div><div><small>Temp °C</small><b class="${t.cpu > 90 || t.gpu > 90 ? 'bad' : ''}">${v.cpu ? t.cpu : '–'} / ${v.gpu ? t.gpu : '–'}</b></div><div><small>RAM</small><b>${totalRam(v) || '–'} GB</b></div><div><small>Style</small><b>${styleScore(v).toFixed(1)}</b></div></div>`;
@@ -270,7 +273,7 @@ function buildView() {
 }
 const firstMissing = v => ['case', 'mobo', 'cpu', 'cooler', 'ram', 'gpu', 'psu', 'drive', 'os'].find(s => (s === 'ram' ? !v.ram.length : s === 'drive' ? !v.drives.length : !v[s])) || 'case';
 
-const TOOL_MINI = { screws: 'Mini-game', dust: 'Mini-game', paste: 'Mini-game', cables: 'Mini-game' };
+const TOOL_MINI = { cmos: 'Mini-game', flash: 'Mini-game', ram: 'Mini-game', screws: 'Mini-game', dust: 'Mini-game', paste: 'Mini-game', cables: 'Mini-game' };
 function repairView() {
   const j = G.activeJob();
   if (!j || j.kind !== 'repair') return card('<h3>No repair job</h3><p class="muted">Accept a repair order, then bring the PC here to diagnose it.</p><button class="btn primary wide" data-act="tab" data-v="orders">Browse orders</button>');
@@ -292,7 +295,7 @@ function repairPartSheet(slot) {
   openSheet(LABEL[slot] || 'Part', () => {
     const v = G.repairPC(j), p = slot === 'ram' ? v.ram[0] : slot === 'drive' ? v.drives[0] : slot === 'fan' ? (v.fans || [])[0] : v[slot];
     const acts = (SLOT_FIX[slot] || []).map(id => G.REPAIR_ACTIONS.find(a => a.id === id)).filter(Boolean);
-    let h = p ? `<article class="pd"><div class="pd-head"><div class="pimg">${ico(slot)}</div><div class="pd-title"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div></div></article>` : `<p class="muted">Nothing is fitted here.</p>`;
+    let h = p ? `<article class="pd"><div class="pd-head"><div class="pimg">${art(slot)}</div><div class="pd-title"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div></div></article>` : `<p class="muted">Nothing is fitted here.</p>`;
     h += j.rep.fixed ? '<p class="muted small">This PC is already repaired. Power it on to check it.</p>' : '<h4>What do you want to do?</h4>';
     if (!j.rep.fixed) h += acts.length ? `<div class="slots">${acts.map(a => `<div class="slot on" data-act="fix" data-id="${a.id}" tabindex="0" role="button"><div><b>${esc(a.label)}</b><small>${a.cat ? 'Buy new or use a part from your rack' : a.mini ? 'Mini-game' : 'Free'}</small></div><span>›</span></div>`).join('')}</div>` : '<p class="muted small">Nothing to fix on this part.</p>';
     if (p) h += `<button class="btn wide" data-act="info" data-id="${p.id}">Market &amp; specs</button>`;
@@ -334,14 +337,14 @@ function shopList() {
   const more = total > lim ? `<button class="btn wide" data-act="showmore">Show more (${total - lim} left)</button>` : '';
   return items.map(p => {
     const own = S.inv.filter(i => i.pid === p.id).length, tr = G.trend(p.id), r = anyBuild && ui.cat !== 'paste' ? why(p) : null;
-    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${anyBuild && ui.cat !== 'paste' ? `<small class="${r ? 'bad' : 'good'}">${r ? esc(r) : 'Fits your build'}</small>` : ''}${own ? `<small class="muted">You own ${own}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${tr ? `<small class="${tr > 0 ? 'bad' : 'good'}">${tr > 0 ? 'Up' : 'Down'} ${Math.abs(tr).toFixed(0)}</small>` : ''}<div class="mini-row"><button class="icon-btn sm" data-act="info" data-id="${p.id}" aria-label="Details">${ico('info')}</button><button class="btn buy sm" data-act="buy" data-id="${p.id}">Buy</button></div></div></article>`;
+    return `<article class="part"><div class="pimg">${art(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${anyBuild && ui.cat !== 'paste' ? `<small class="${r ? 'bad' : 'good'}">${r ? esc(r) : 'Fits your build'}</small>` : ''}${own ? `<small class="muted">You own ${own}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${tr ? `<small class="${tr > 0 ? 'bad' : 'good'}">${tr > 0 ? 'Up' : 'Down'} ${Math.abs(tr).toFixed(0)}</small>` : ''}<div class="mini-row"><button class="icon-btn sm" data-act="info" data-id="${p.id}" aria-label="Details">${ico('info')}</button><button class="btn buy sm" data-act="buy" data-id="${p.id}">Buy</button></div></div></article>`;
   }).join('') + more || '<p class="muted">Nothing matches.</p>';
 }
 function usedView() {
   const list = G.usedList(), S = G.get();
-  return `<p class="muted small">Second-hand parts at a discount. About 1 in 5 is dead. Pay $12 to test a part before you buy. New listings appear every game day.</p>` + (list.map(l => {
+  return `<p class="muted small">Second-hand parts at a discount. About 1 in 5 is dead. Pay ${G.fmt0(12)} to test a part before you buy. New listings appear every game day.</p>` + (list.map(l => {
     const p = BY_ID[l.pid], tested = S.used.tested[l.id];
-    return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${l.cond}%</small>${tested ? `<small class="${l.bad ? 'bad' : 'good'}">${l.bad ? '✗ Tested: defective' : '✓ Tested: works'}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(l.price))}</b><div class="mini-row">${tested ? '' : `<button class="btn sm" data-act="testused" data-id="${l.id}">Test $12</button>`}<button class="btn buy sm" data-act="buyused" data-id="${l.id}">Buy</button></div></div></article>`;
+    return `<article class="part"><div class="pimg">${art(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${l.cond}%</small>${tested ? `<small class="${l.bad ? 'bad' : 'good'}">${l.bad ? '✗ Tested: defective' : '✓ Tested: works'}</small>` : ''}</div><div class="pbuy"><b>${esc(G.fmt(l.price))}</b><div class="mini-row">${tested ? '' : `<button class="btn sm" data-act="testused" data-id="${l.id}">Test ${G.fmt0(12)}</button>`}<button class="btn buy sm" data-act="buyused" data-id="${l.id}">Buy</button></div></div></article>`;
   }).join('') || '<p class="muted">Sold out. Check back soon.</p>');
 }
 function shopView() {
@@ -373,7 +376,7 @@ function invView() {
   let h = `<p class="muted small">Rack ${S.inv.length}/${G.rackCap()}</p>`;
   for (const c of CATS) {
     const its = S.inv.filter(i => BY_ID[i.pid].cat === c.id); if (!its.length) continue;
-    h += `<h3 class="sec">${c.label}</h3>` + its.map(i => { const p = BY_ID[i.pid], inst = G.isInstalled(i.uid); return `<article class="part"><div class="pimg">${ico(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${Math.round(i.cond)}%${inst ? ' · installed' : ''}</small></div><div class="pbuy"><b>${esc(G.fmt(G.sellUSD(i)))}</b><button class="btn sm" data-act="sell" data-id="${i.uid}" ${inst ? 'disabled' : ''}>Sell</button></div></article>`; }).join('');
+    h += `<h3 class="sec">${c.label}</h3>` + its.map(i => { const p = BY_ID[i.pid], inst = G.isInstalled(i.uid); return `<article class="part"><div class="pimg">${art(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${Math.round(i.cond)}%${inst ? ' · installed' : ''}</small></div><div class="pbuy"><b>${esc(G.fmt(G.sellUSD(i)))}</b><button class="btn sm" data-act="sell" data-id="${i.uid}" ${inst ? 'disabled' : ''}>Sell</button></div></article>`; }).join('');
   }
   return h;
 }
@@ -413,7 +416,7 @@ function spark(vals, w = 90, h = 26) {
   return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.6" points="${vals.map((x, i) => `${(i / (vals.length - 1)) * w},${h - 2 - ((x - mn) / r) * (h - 4)}`).join(' ')}"/></svg>`;
 }
 
-const DAYLBL = d => 'Day ' + (d + 1);
+const DAYLBL = d => G.dateText(d);
 function newsView() {
   G.markNewsSeen(); const d = G.day(), seen = d;
   const ev = G.marketEvents();
@@ -462,7 +465,7 @@ function settingsView() {
   const S = G.get(), s = S.settings;
   const sec = (ic, title, sub, body) => `<section class="card setsec"><header class="sethead"><span class="seti">${ico(ic)}</span><div><h3>${title}</h3><small class="muted">${sub}</small></div></header>${body}</section>`;
   const seg = (act, cur, opts) => `<div class="seg tight">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  return `<div class="setprofile"><div class="lvlring" style="--p:${Math.round(G.xpInto()[0] / G.xpInto()[1] * 100)}"><b>${G.level()}</b></div><div><b>Rigsmith workshop</b><small class="muted">Level ${G.level()} · Day ${G.day() + 1} · Version ${APP_VERSION}</small></div></div>`
+  return `<div class="setprofile"><div class="lvlring" style="--p:${Math.round(G.xpInto()[0] / G.xpInto()[1] * 100)}"><b>${G.level()}</b></div><div><b>Rigsmith workshop</b><small class="muted">Level ${G.level()} · ${G.dateText(G.day())} · Version ${APP_VERSION}</small></div></div>`
     + sec('bell', 'Sound', 'Volume for effects and the built-in music', `${toggle('Sound effects', 'sound', s.sound)}${rangeRow('Effects volume', 'sfxVol', s.sfxVol)}${toggle('Music', 'music', s.music)}${rangeRow('Music volume', 'musicVol', s.musicVol)}${rangeRow('Master volume', 'master', s.master)}${toggle('Vibration', 'haptics', s.haptics, 'Haptic feedback on supported phones')}`)
     + sec('cash', 'Display', 'Currency and size', `<div class="row"><span>Currency</span>${seg('cur', s.cur, [['USD', 'USD $'], ['BDT', 'BDT ৳']])}</div>${rangeRow('Interface size', 'scale', s.scale)}${toggle('Reduce motion', 'reduceMotion', s.reduceMotion, 'Fewer animations')}${toggle('Play intro', 'intro', s.intro !== false)}`)
     + sec('star', 'Gameplay', 'Prompts and help', `${toggle('Ask before dangerous actions', 'confirm', s.confirm, 'Take apart, scrap, reset')}${toggle('Show hints', 'hints', s.hints, 'Getting-started checklist')}<div class="btns"><button class="btn" data-act="howto">How to play</button><button class="btn" data-act="tutorial">Replay tutorial</button></div>`)
@@ -477,15 +480,15 @@ function pickerSheet(slot) {
   openSheet(label, () => {
     const v = G.view();
     const inst = MULTI.includes(slot) ? b[key[slot] || slot] : b[slot] ? [b[slot]] : [];
-    let h = inst.length ? '<h4>Installed</h4>' + inst.map(u => { const p = G.invPart(u); return `<article class="part"><div class="pimg">${ico(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div><div class="pbuy"><button class="btn sm danger" data-act="unslot" data-slot="${slot}" data-id="${u}">Remove</button></div></article>`; }).join('') : '';
+    let h = inst.length ? '<h4>Installed</h4>' + inst.map(u => { const p = G.invPart(u); return `<article class="part"><div class="pimg">${art(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div><div class="pbuy"><button class="btn sm danger" data-act="unslot" data-slot="${slot}" data-id="${u}">Remove</button></div></article>`; }).join('') : '';
     const own = S.inv.filter(i => BY_ID[i.pid].cat === slot && !G.isInstalled(i.uid));
     h += '<h4>In your rack</h4>';
-    h += own.length ? own.map(i => { const p = G.partOf(i), r = fitReason(v, slot, p); return `<article class="part"><div class="pimg">${ico(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${Math.round(i.cond)}%</small>${r ? `<small class="bad">${esc(r)}</small>` : '<small class="good">Fits</small>'}</div><div class="pbuy"><button class="btn primary sm" data-act="install" data-slot="${slot}" data-id="${i.uid}" ${r ? 'disabled' : ''}>Install</button></div></article>`; }).join('')
+    h += own.length ? own.map(i => { const p = G.partOf(i), r = fitReason(v, slot, p); return `<article class="part"><div class="pimg">${art(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small><small class="muted">Condition ${Math.round(i.cond)}%</small>${r ? `<small class="bad">${esc(r)}</small>` : '<small class="good">Fits</small>'}</div><div class="pbuy"><button class="btn primary sm" data-act="install" data-slot="${slot}" data-id="${i.uid}" ${r ? 'disabled' : ''}>Install</button></div></article>`; }).join('')
       : `<p class="muted">You don't own any ${label.toLowerCase()} parts.</p><button class="btn primary wide" data-act="shopfor" data-v="${slot}">Open the shop</button>`;
     const all = byCat(slot).map(p => ({ p, r: fitReason(v, slot, p) })).sort((x, y) => (!!x.r - !!y.r) || G.priceUSD(x.p.id) - G.priceUSD(y.p.id));
     const q = (ui.qb && ui.qb.slot === slot ? ui.qb.q : '').toLowerCase(); const list = (q ? all.filter(x => x.p.name.toLowerCase().includes(q)) : all).slice(0, 12);
     h += `<h4>Buy new</h4><input class="fld" id="qbq" placeholder="Search ${esc(label.toLowerCase())}" value="${esc(q)}" data-slot="${slot}">`;
-    h += list.length ? list.map(({ p, r }) => `<article class="part"><div class="pimg">${ico(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${r ? `<small class="bad">${esc(r)}</small>` : '<small class="good">Fits your build</small>'}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${r ? `<button class="btn sm" data-act="buy" data-id="${p.id}">Buy</button>` : `<button class="btn primary sm" data-act="buyinst" data-slot="${slot}" data-id="${p.id}">Buy &amp; fit</button>`}</div></article>`).join('') : '<p class="muted small">Nothing matches.</p>';
+    h += list.length ? list.map(({ p, r }) => `<article class="part"><div class="pimg">${art(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${r ? `<small class="bad">${esc(r)}</small>` : '<small class="good">Fits your build</small>'}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${r ? `<button class="btn sm" data-act="buy" data-id="${p.id}">Buy</button>` : `<button class="btn primary sm" data-act="buyinst" data-slot="${slot}" data-id="${p.id}">Buy &amp; fit</button>`}</div></article>`).join('') : '<p class="muted small">Nothing matches.</p>';
     h += `<button class="btn wide" data-act="shopfor" data-v="${slot}">Open full shop</button>`;
     return h;
   });
@@ -528,7 +531,7 @@ function partItemCard(slot, uid) {
   const noPaste = slot === 'cpu' && !G.asmOf(G.get().build).paste; if (noPaste) warn.unshift('No thermal paste yet. Apply paste before you power on.');
   const extras = (EXTRA[slot] || []).filter(([a]) => !(a === 'rgbpick' && slot === 'fan' && !p.rgb));
   return `<article class="pd">
-    <div class="pd-head"><div class="pimg">${ico(slot)}</div><div class="pd-title"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div><div class="pd-val"><b>${esc(G.fmt(G.sellUSD(it)))}</b><small>resale</small></div></div>
+    <div class="pd-head"><div class="pimg">${art(slot)}</div><div class="pd-title"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small></div><div class="pd-val"><b>${esc(G.fmt(G.sellUSD(it)))}</b><small>resale</small></div></div>
     <div class="pd-cond"><small>Condition</small>${bar(it.cond)}<small>${Math.round(it.cond)}%</small></div>
     <dl class="pd-facts">${rows.map(([k, x]) => `<div><dt>${esc(k)}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>
     ${warn.map(x => `<p class="pd-warn">${ico('info')}<span>${esc(x)}</span></p>`).join('')}
@@ -636,7 +639,7 @@ async function asmFlow(id) {
   if (q < 0) return; G.doneAsm(id, q); G.sfx('success');
   const left = G.asmPending().length; G.toast(left ? `Done. ${left} step${left > 1 ? 's' : ''} left` : 'Assembly complete', 'good'); render();
 }
-function asmSheet() { openSheet('Finish the assembly', () => `<p class="muted small">A PC will not start until it is put together properly.</p><ul class="asmlist">${G.asmSteps().filter(x => x.need).map(x => `<li class="${x.done ? 'ok' : ''}"><span class="dot">${ico(x.done ? 'check' : 'tool')}</span><div><b>${x.label}</b><small class="muted">${x.hint}</small></div><button class="btn sm ${x.done ? '' : 'primary'}" data-act="asm" data-v="${x.id}">${x.done ? 'Redo' : 'Start'}</button></li>`).join('')}</ul>`); }
+function asmSheet() { openSheet('Finish the assembly', () => `<p class="muted small">A PC will not start until it is put together properly.</p><ul class="asmlist">${G.asmPending().map(x => `<li><span class="dot">${ico('tool')}</span><div><b>${x.label}</b><small class="muted">${x.hint}</small></div><button class="btn sm primary" data-act="asm" data-v="${x.id}">Start</button></li>`).join('')}</ul>`); }
 async function cablesFlow() { closeSheet(); const q = await playCables(); if (q < 0) return; G.setTidy(q); G.toast(q > 0.8 ? 'Beautifully tidy' : 'Cables tidied', 'good'); }
 function repairPick(actionId) {
   const a = G.REPAIR_ACTIONS.find(x => x.id === actionId), S = G.get(); const cands = G.repairCandidates(a.cat);
@@ -651,8 +654,11 @@ function repairPick(actionId) {
 async function doFix(id, ref) {
   const a = G.REPAIR_ACTIONS.find(x => x.id === id), j = G.activeJob();
   closeSheet();
-  if (a.mini) {
-    const q = await ({ dust: () => playDust(j.fault === 'dust' ? 1 : 0.4), paste: playPaste, screws: playScrews, cables: playCables }[a.mini])();
+  const MINI = { dust: () => playDust(j.fault === 'dust' ? 1 : 0.4), paste: playPaste, screws: playScrews, cables: playCables, cmos: playCmos, flash: playFlash, socket: playSocket, ram: () => playRam('graphics card') };
+  const BYID = { ram: () => playRam('memory stick'), net: () => playRam('Wi-Fi card'), drive: () => playRam('drive'), psu: playCables, cooler: playSocket, reseat: () => playRam('graphics card') };
+  const run = a.mini ? MINI[a.mini] : BYID[a.id];
+  if (run && !window.__skipMini) {
+    const q = await run();
     if (q < 0) return; if (a.mini === 'dust' && q < 0.6) return G.toast('Still dusty. Give it another go', 'warn'); if (a.mini === 'paste' && q < 0.6) return G.toast('Bad paste job. Try again', 'warn');
   }
   const r = G.doRepair(id, ref || {});
@@ -668,7 +674,7 @@ function howto() {
 
 // ---------- events ----------
 const settingFlip = { sound: 1, music: 1, haptics: 1, reduceMotion: 1, intro: 1, confirm: 1, hints: 1 };
-const SC = initScreens({ card, chip, bar, esc, ico, openSheet, ask, closeSheet, render });
+const SC = initScreens({ art, card, chip, bar, esc, ico, openSheet, ask, closeSheet, render });
 const acts = {
   ...SC.acts, bios_: SC.biosSheet, biossheet: () => SC.biosSheet(),
   close: () => closeSheet(), yes: () => { const f = pendingYes; closeSheet(); if (f) f(); },
@@ -696,6 +702,7 @@ const acts = {
   install: e => { if (G.install(e.slot, e.id)) closeSheet(); },
   unslot: e => { G.remove(e.slot, e.id); paintSheet(); },
   asm: e => asmFlow(e.v),
+  reqtog: () => { ui.reqHide = !ui.reqHide; render(); },
   power: () => { if (G.asmPending().length) { G.sfx('err'); asmSheet(); return; } runBoot(); }, 'bench-run': () => runBench(), tune: () => tuneSheet(), finish: () => finishSheet(), paste: () => pasteFlow(), cables: () => cablesFlow(), rgbpick: () => rgbSheet(),
   rgbset: e => { G.setRgb(e.v); paintSheet(); },
   sellpc: () => { const v = G.view(), bm = benchmark(v, G.benchExtra()); if (!bm.ok || bm.outcome !== 'stable') return G.toast('Make the PC boot and pass a benchmark first', 'bad'); ask('Sell this PC?', `Estimated offer: ${G.fmt(G.pcValue(v, bm))}. All its parts go with it.`, () => G.sellBuild(), 'Sell'); },
@@ -719,9 +726,22 @@ const acts = {
   doimport: () => { try { G.importSave(document.getElementById('imp').value); closeSheet(); applySettings(); G.toast('Save imported', 'good'); } catch (err) { G.toast(err.message || 'Invalid save', 'bad'); } },
   reset: () => ask('Erase all progress?', 'Your money, parts, orders and upgrades will be deleted. Settings are kept.', () => { G.reset(); G.toast('Fresh start'); }, 'Erase'),
 };
+const lastTap = new Map();
+const ONCE = new Set(['coaccept', 'codeliver', 'codrop', 'buy', 'buyinst', 'buyused', 'bmbuy', 'sell', 'fence', 'sellinst', 'install', 'usepart', 'accept', 'deliver', 'daily', 'quest', 'conclaim', 'loan', 'repay', 'cardapply', 'cardpay', 'upgrade', 'hire', 'decor', 'ibtake', 'iboffer', 'ibno', 'ibrec', 'ibcustom', 'asm', 'rreturn', 'advance', 'launder', 'nodestart', 'nodestop', 'bmjob', 'amtok', 'testused', 'sellpc', 'mine', 'yes', 'doimport', 'driver']);
+document.addEventListener('contextmenu', e => { if (!(e.target.closest && e.target.closest('input,textarea'))) e.preventDefault(); });
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act],[data-slot]'); if (!t) return;
-  if (t.dataset.act) { const f = acts[t.dataset.act]; if (f) { G.sfx('tap'); f({ ...t.dataset }); } return; }
+  if (t.dataset.act) {
+    const f = acts[t.dataset.act]; if (!f) return;
+    // one tap, one action: a slow screen must never turn a second tap into a second purchase
+    const d = t.dataset, key = [d.act, d.id, d.v, d.slot, d.u, d.p, d.uid, d.pid].join('|'), now = Date.now(), gap = ONCE.has(d.act) ? 900 : 0;
+    if (gap && now - (lastTap.get(key) || 0) < gap) { e.preventDefault(); return; }
+    lastTap.set(key, now); if (lastTap.size > 60) lastTap.delete(lastTap.keys().next().value);
+    if (ONCE.has(d.act) && t.classList) { t.classList.add('busy'); setTimeout(() => t.classList && t.classList.remove('busy'), 700); }
+    G.sfx('tap');
+    try { f({ ...d }); } catch (err) { console.error(err); G.toast('Something went wrong. Try again', 'bad'); render(); }
+    return;
+  }
   if (t.dataset.slot && t.closest('.rig')) { if (t.closest('[data-repair]')) repairPartSheet(t.dataset.slot); else partSheet(t.dataset.slot); }
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.slot')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') back(); });

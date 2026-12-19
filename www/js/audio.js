@@ -100,6 +100,20 @@ export function play(name) {
     case 'pop': o(60, 0.35, 'sawtooth', 0.1, 0, -20); noise(t, 0.3, 0.15, d, 0, 1200); break;
     case 'whoosh': noise(t, 0.5, 0.12, d, 300); break;
     case 'success': [523, 659, 784].forEach((f, i) => o(f, 0.16, 'triangle', 0.07, i * 0.08)); break;
+    case 'hiss': noise(t, 0.14, 0.09, d, 2500, 9000); break;
+    case 'airburst': noise(t, 0.35, 0.16, d, 1800, 11000); o(210, 0.25, 'sine', 0.03, 0, -90); break;
+    case 'brush': noise(t, 0.09, 0.07, d, 3500, 7000); break;
+    case 'vac': noise(t, 0.2, 0.07, d, 150, 1400); o(110, 0.2, 'sawtooth', 0.02); break;
+    case 'snap': noise(t, 0.03, 0.2, d, 2500); o(1800, 0.03, 'square', 0.06); o(240, 0.07, 'sine', 0.16, 0.01, -80); break;
+    case 'seat': noise(t, 0.04, 0.2, d, 0, 2200); o(95, 0.12, 'sine', 0.26, 0, -30); o(1400, 0.03, 'square', 0.04, 0.02); break;
+    case 'lever': noise(t, 0.12, 0.1, d, 900, 3000); o(180, 0.14, 'triangle', 0.1, 0, 120); o(300, 0.05, 'square', 0.05, 0.14); break;
+    case 'ding': o(1568, 0.5, 'sine', 0.08); o(2093, 0.4, 'sine', 0.04, 0.02); break;
+    case 'tick': o(1700, 0.015, 'square', 0.03); break;
+    case 'fanspin': noise(t, 0.7, 0.05, d, 200, 1100); o(60, 0.7, 'sawtooth', 0.025, 0, 40); break;
+    case 'hdd': for (let i = 0; i < 5; i++) { noise(t + i * 0.07 + Math.random() * 0.03, 0.02, 0.1, d, 2000, 5000); o(110 + i * 10, 0.03, 'square', 0.04, i * 0.07); } break;
+    case 'chime': [659, 988, 1319].forEach((f, i) => o(f, 0.6, 'sine', 0.06, i * 0.12)); break;
+    case 'powerup': o(48, 1.6, 'sawtooth', 0.05, 0, 180); noise(t, 1.2, 0.05, d, 100, 800); [200, 300].forEach((f, i) => o(f, 0.3, 'triangle', 0.03, 0.9 + i * 0.1)); break;
+    case 'spark': noise(t, 0.08, 0.15, d, 4000); o(2200, 0.05, 'square', 0.05, 0, -1500); break;
     case 'intro': noise(t, 0.9, 0.1, d, 200); [262, 330, 392, 523, 659, 784].forEach((f, i) => o(f, 0.4, 'triangle', 0.06, 0.15 + i * 0.09)); o(130, 1.2, 'sine', 0.12, 0.1); break;
   }
 }

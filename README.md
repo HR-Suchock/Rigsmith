@@ -5,19 +5,18 @@ benchmark and overclock, run a workshop. **No ads. No purchases. Works offline.*
 
 Prices run on an in-game market simulation: demand waves, events with real-world causes (AI demand, wars, tariffs, recessions, factory accidents), a news feed, and new products that launch over time. Everything works offline and nothing is fetched from the internet.
 
-## Get the APK (no Android Studio needed)
-1. Create a new GitHub repository and push this folder to it (`main` branch). Pushing does **not** start a build.
-2. Open the **Actions** tab, choose **Build Android APK**, press **Run workflow**.
-3. When it finishes (about 6 minutes), open the run and download the **Rigsmith-apk** artifact. No release is created.
+## Get the APK and AAB (no Android Studio needed)
+1. Push this folder to a GitHub repository (`main`). Pushing does **not** start a build.
+2. Open **Actions**, choose **Build Android APK and AAB**, press **Run workflow**. Unit tests run first (there is only this one workflow).
+3. When it finishes, download the **Rigsmith-release** artifact. It holds `Rigsmith.apk` (install on a phone) and `Rigsmith.aab` (Play Store). No release is created.
 
-The build injects your repository's own price-feed URL into the app, so nothing needs configuring.
-
-### Stable signing key (recommended, so updates install over old versions)
+### Updating without losing your save
+A new APK installs over the old one and keeps all game data when three things stay the same: the package name (`com.suchock.rigsmith`), the signing key, and a higher version number (the workflow sets it from the run number automatically). So always sign with the same key:
 ```bash
 keytool -genkeypair -keystore rigsmith.jks -alias rigsmith -keyalg RSA -keysize 2048 -validity 10000
 base64 -w0 rigsmith.jks      # paste as secret KEYSTORE_BASE64
 ```
-Add repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` (= `rigsmith`). Without them the workflow signs with a throwaway key, which installs fine but cannot update an older install.
+Repository secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, optional `KEY_PASSWORD`. The workflow also accepts `ANDROID_KEYSTORE_BASE64`, `STORE_PASSWORD`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`, so you can reuse the secrets from your other projects. Without secrets the build is signed with a throw-away key and cannot update an older install. The game also has Settings > Save data > Export code as a manual backup.
 
 ## Run in a browser
 ```bash

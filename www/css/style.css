@@ -342,3 +342,18 @@ body.noscroll #toasts{top:calc(env(safe-area-inset-top,0px) + 12px);bottom:auto}
 .bbar i{display:block;height:100%;border-radius:6px;background:var(--success);transition:width .3s var(--ease),background .3s}
 .budget.warn .bbar i{background:var(--accent)}.budget.bad .bbar i{background:var(--danger)}
 .budget .btn.wide{margin-top:4px}
+
+/* v1.7 behave like an app: no long-press text selection, callout or highlight; inputs stay editable */
+html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,[contenteditable]{-webkit-user-select:text!important;user-select:text!important}
+img,svg{-webkit-user-drag:none;user-drag:none}
+button,[data-act],[role=button]{touch-action:manipulation}
+button.busy,.btn.busy{opacity:.55;pointer-events:none}
+
+.reqtog{width:28px;height:28px;flex:none;transform:rotate(90deg);transition:transform .2s}.reqtog.shut{transform:rotate(-90deg)}.reqgrid[hidden]{display:none}
+.fencerow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}.fencerow .fi{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.fencerow .fi b{overflow-wrap:anywhere}.fencerow .fb{display:flex;gap:6px;flex:none}
+
+.mtools{display:flex;gap:6px;margin-bottom:8px}.mtools button{flex:1;padding:8px 6px;border-radius:10px;border:1px solid var(--border);background:var(--surface2,transparent);color:var(--text);font-size:12px}.mtools button.on{background:var(--accent);color:var(--on-accent);border-color:transparent}
+@keyframes pulsock{0%,100%{opacity:.35}50%{opacity:1}}.pulsock{animation:pulsock 1.1s ease-in-out infinite}
+.flashbox{background:#0d1117;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px}.flashlog{font:12px ui-monospace,monospace;color:#7bd88f;margin-bottom:8px;min-height:16px}
+.pimg{width:52px;height:52px}.pimg svg.art{width:46px;height:46px}

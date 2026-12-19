@@ -53,3 +53,15 @@ Evidence: ads/monetisation theme, several reviews, two sources (thin).
 - Repair desk: tapping a part opens that repair PC's own options (replace, reseat, paste, cables, OS) and never touches the build bench. Replaced parts show on the rig. Fix, then Power on to check, then Return the PC.
 - Limit removed. The customer's amount is the budget; a bar shows spent and left. Big deals pay part upfront; Ask for money upfront on any build (reputation decides). Dropping refunds the advance.
 - Tutorial blocks every tap, drag, key and back press except Next and Skip.
+
+## v1.7
+- One workflow (`build-apk.yml`) builds a signed release APK and AAB; test workflow merged in. Same package name + signing secrets + rising versionCode means installs update in place and keep saves.
+- Bank amount field now works in the display currency (BDT or USD) and converts correctly; card perks show in the chosen currency.
+- Long-press selection, callout menu and web-style vibration suppressed (CSS, JS, native `MainActivity`).
+- Per-action tap lock: a second tap on the same buy/sell/accept/deliver button within 900 ms is ignored, and the button shows a busy state.
+- Calendar dates ("1 Jan 2025") replace "Day N" in the HUD, home, news, inbox, settings and bank statement.
+- Assembly card shows only steps still to do; screws block other parts, paste blocks the cooler, cables block power-on; steps return when board, CPU or PSU change. Build order details have a hide/show arrow.
+- Black market: Fence rows re-laid out; Heat, Cash-in-hand job and Clean explained in-game; hot parts now have consequences when sold to shops or built into delivered or sold PCs.
+- Mini-games: dust cleaning with air can, brush and vacuum plus new sounds; cable game restyled to match bench plugs and sockets; new RAM/card seating, CMOS battery, BIOS flash and CPU socket lever games wired into the repair desk.
+- Company contracts: multi-PC deals with deposits, deadlines, penalties and client relationship tiers.
+- Real-looking SVG part art in shop, rack and part sheets; startup sounds (power-up, fan spin, drive seek, chime).

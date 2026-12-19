@@ -25,10 +25,10 @@ await page.locator('[data-act=accept][data-id="9001"]').click(); await page.wait
 // buy and install via UI picker for a couple, rest via API
 await page.evaluate(() => { const G = __rigsmith; for (const id of ['case:budget', 'mobo:b450m', 'cpu:r5-3600', 'cooler:tower', 'ram:d4-16-3200', 'gpu:gtx1650', 'psu:450b', 'drive:sata500', 'os:win-home']) G.buy(id); });
 await click('.slot[data-slot=case]'); await page.waitForSelector('[data-act=install]'); await click('[data-act=install]'); await page.waitForSelector('.sheet-card', { state: 'detached' }).catch(() => {});
-await page.evaluate(() => { const G = __rigsmith, S = G.get(); for (const [slot, pid] of [['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600'], ['cooler', 'cooler:tower'], ['ram', 'ram:d4-16-3200'], ['gpu', 'gpu:gtx1650'], ['psu', 'psu:450b'], ['drive', 'drive:sata500'], ['os', 'os:win-home']]) { const it = S.inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid)) throw new Error('install failed ' + pid); } });
+await page.evaluate(() => { const G = __rigsmith, S = G.get(); for (const [slot, pid] of [['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600'], ['cooler', 'cooler:tower'], ['ram', 'ram:d4-16-3200'], ['gpu', 'gpu:gtx1650'], ['psu', 'psu:450b'], ['drive', 'drive:sata500'], ['os', 'os:win-home']]) { const it = S.inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid, true)) throw new Error('install failed ' + pid); } });
 await page.waitForTimeout(300); await shot('04-bench-built');
 // bad install is rejected
-const rejected = await page.evaluate(() => { const G = __rigsmith; const it = G.giveItem('cpu:r5-7600'); return G.install('cpu', it.uid); });
+const rejected = await page.evaluate(() => { const G = __rigsmith; const it = G.giveItem('cpu:r5-7600'); return G.install('cpu', it.uid, true); });
 assert.equal(rejected, false, 'AM5 CPU rejected on AM4 board');
 // power on
 await click('[data-act=power]'); await page.waitForSelector('.asmlist'); assert.ok(await page.locator('.mon').count() === 0, 'power is blocked until assembled'); await shot('04b-assembly'); await page.evaluate(() => { const G = window.__rigsmith; for (const s of G.asmPending()) G.doneAsm(s.id, 0.9); }); await click('[data-act=close]'); await page.waitForTimeout(200); await click('[data-act=power]'); await page.waitForSelector('.mon'); await page.waitForTimeout(1200); await shot('05-boot'); await click('#mskip'); await page.waitForSelector('#mclose:not([hidden])', { timeout: 15000 }); await click('#mclose'); await page.waitForSelector('.mon', { state: 'detached' }); assert.ok(await page.evaluate(() => __rigsmith.get().build.powered), 'booted');
@@ -38,7 +38,7 @@ await click('[data-act=bench-run]'); await page.waitForSelector('.score', { time
 const m1 = await money(); await click('[data-act=deliver]'); await page.waitForTimeout(300);
 assert.ok((await money()) > m1, 'delivery pays'); assert.equal(await page.evaluate(() => __rigsmith.get().stats.built), 1);
 // repair job: dead PSU
-await page.evaluate(() => { const G = __rigsmith, S = G.get(); S.up.tool = 1; S.jobs.unshift({ id: 9002, kind: 'repair', client: 'Fix Me', persona: 'student', tier: 1, fault: 'psu_dead', title: 'Completely dead', brief: 'dead', pay: 70, exp: G.day() + 20, xp: 30, rep: { used: {}, clues: [], wrong: 0, actions: 0, dust: 0.1 } }); G.accept(9002); G.save(); });
+await page.evaluate(() => { window.__skipMini = true; const G = __rigsmith, S = G.get(); S.up.tool = 1; S.jobs.unshift({ id: 9002, kind: 'repair', client: 'Fix Me', persona: 'student', tier: 1, fault: 'psu_dead', title: 'Completely dead', brief: 'dead', pay: 70, exp: G.day() + 20, xp: 30, rep: { used: {}, clues: [], wrong: 0, actions: 0, dust: 0.1 } }); G.accept(9002); G.save(); });
 await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=repair]'); await page.waitForSelector('.tool');
 await click('.tool[data-id=psu]'); await shot('07-repair'); 
 await click('.slot[data-id=cmos]'); await page.waitForTimeout(200); // wrong fix
@@ -67,7 +67,7 @@ for (const [t, s] of [['more', 'inv'], ['more', 'up'], ['more', 'market'], ['mor
 await click('[data-act=opensettings]'); await click('[data-act=cur][data-v=BDT]'); await page.waitForFunction(() => document.querySelector('.money').innerText.includes('৳'));
 await page.waitForTimeout(300); assert.ok(!(await page.locator('.sheet-card, #app').first().innerText()).toLowerCase().includes('github'), 'no github link in settings');
 // v1.2: zoomable workbench and tap-a-part details
-await page.evaluate(() => { const G = __rigsmith; G.get().money = 50000; for (const [slot, pid] of [['case', 'case:budget'], ['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600']]) { G.buy(pid); const it = G.get().inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid)) throw new Error('setup ' + pid); } });
+await page.evaluate(() => { const G = __rigsmith; G.get().money = 50000; for (const [slot, pid] of [['case', 'case:budget'], ['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600']]) { G.buy(pid); const it = G.get().inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid, true)) throw new Error('setup ' + pid); } });
 await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=build]'); await page.waitForSelector('#rigwrap');
 assert.equal((await page.textContent('#zlab')).trim(), '100%');
 await click('[data-act=zin]'); await click('[data-act=zin]'); const zl = parseInt(await page.textContent('#zlab')); assert.ok(zl > 150, 'zoom in works ' + zl);
@@ -75,7 +75,7 @@ await page.mouse.move(150, 300); await page.mouse.wheel(0, 400); await page.wait
 await click('[data-act=zfit]'); assert.equal((await page.textContent('#zlab')).trim(), '100%');
 await page.locator('#rigwrap [data-slot=cpu]').first().click({ force: true }); await page.waitForSelector('.pd', { timeout: 4000 }).catch(async e => { await shot('99-fail'); console.log(await page.evaluate(() => document.getElementById('sheet').className + ' z=' + document.getElementById('zlab').textContent)); throw e; }); assert.ok((await page.locator('.pd').first().innerText()).includes('Socket'), 'part sheet shows facts');
 await click('.pd [data-act=unslot2]'); await page.waitForSelector('.pd', { state: 'detached' }); assert.equal(await page.evaluate(() => __rigsmith.get().build.cpu), null, 'remove from part sheet');
-await page.waitForTimeout(400); await page.locator('#rigwrap [data-slot=cpu]').first().click({ force: true }); await page.waitForSelector('[data-act=install]:not([disabled])'); await click('[data-act=install]:not([disabled])'); await page.waitForTimeout(150);
+await page.evaluate(() => __rigsmith.doneAsm('screws', 1)); await page.waitForTimeout(400); await page.locator('#rigwrap [data-slot=cpu]').first().click({ force: true }); await page.waitForSelector('[data-act=install]:not([disabled])'); await click('[data-act=install]:not([disabled])'); await page.waitForTimeout(150);
 assert.ok(await page.evaluate(() => !!__rigsmith.get().build.cpu), 'reinstall from the empty slot picker');
 // back button: sheet closes first, then tab history, then home, then double-press exit
 const back = () => page.evaluate(() => window.history.back());

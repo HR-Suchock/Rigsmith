@@ -3,7 +3,7 @@ const b = await chromium.launch(); const p = await b.newPage({ viewport: { width
 p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
 await p.goto('http://localhost:8099/'); await p.waitForTimeout(600);
 await p.evaluate(() => { const G = __rigsmith, S = G.get(); S.settings.intro = false; S.money = 90000; S.xp = 20000; S.day0 -= 40 * 15 * 60000;
-  for (const [slot, pid] of [['case', 'case:tower'], ['mobo', 'mobo:b650'], ['cpu', 'cpu:r5-7600'], ['cooler', 'cooler:tower'], ['ram', 'ram:d5-32-6000'], ['gpu', 'gpu:rtx4060'], ['psu', 'psu:650g'], ['drive', 'drive:nvme1'], ['os', 'os:win-home']]) { G.buy(pid); G.install(slot, S.inv[S.inv.length - 1].uid); } S.tutDone = true; G.save(false); });
+  for (const [slot, pid] of [['case', 'case:tower'], ['mobo', 'mobo:b650'], ['cpu', 'cpu:r5-7600'], ['cooler', 'cooler:tower'], ['ram', 'ram:d5-32-6000'], ['gpu', 'gpu:rtx4060'], ['psu', 'psu:650g'], ['drive', 'drive:nvme1'], ['os', 'os:win-home']]) { G.buy(pid); G.install(slot, S.inv[S.inv.length - 1].uid, true); } S.tutDone = true; G.save(false); });
 await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(1200);
 await p.click('.tabs [data-v=bench]'); await p.waitForTimeout(400); await p.screenshot({ path: 'test/shots/bench15a.png', fullPage: false });
 await p.click('[data-act=power]'); await p.waitForTimeout(300); console.log('asm sheet', await p.locator('.asmlist').count());

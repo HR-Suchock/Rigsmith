@@ -1,16 +1,16 @@
 import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright');
 const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }); const errs = [];
 p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
-await p.goto('http://localhost:8099/'); await p.waitForTimeout(600);
+await p.addInitScript(() => { window.__skipMini = true; }); await p.goto('http://localhost:8099/'); await p.waitForTimeout(600);
 await p.evaluate(() => { const G = __rigsmith, S = G.get(); S.settings.intro = false; S.money = 90000; S.xp = 20000; S.tutDone = true;
-  for (const [slot, pid] of [['case', 'case:tower'], ['mobo', 'mobo:b650'], ['cpu', 'cpu:r5-7600'], ['ram', 'ram:d5-32-6000'], ['gpu', 'gpu:rx6600'], ['psu', 'psu:650g'], ['drive', 'drive:nvme1'], ['drive', 'drive:sata500']]) { G.buy(pid); G.install(slot, S.inv[S.inv.length - 1].uid); } G.save(false); });
+  for (const [slot, pid] of [['case', 'case:tower'], ['mobo', 'mobo:b650'], ['cpu', 'cpu:r5-7600'], ['ram', 'ram:d5-32-6000'], ['gpu', 'gpu:rx6600'], ['psu', 'psu:650g'], ['drive', 'drive:nvme1'], ['drive', 'drive:sata500']]) { G.buy(pid); G.install(slot, S.inv[S.inv.length - 1].uid, true); } G.save(false); });
 await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(1200); await p.click('.tabs [data-v=bench]'); await p.waitForTimeout(300);
 await p.locator('#rigwrap').screenshot({ path: 'test/shots/v16_a.png' });
 console.log('pending', await p.evaluate(() => __rigsmith.asmPending().map(x => x.id)));
 await p.evaluate(() => { const G = __rigsmith; for (const s of G.asmPending()) G.doneAsm(s.id, 0.9); G.save(false); }); await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(1000); await p.click('.tabs [data-v=bench]'); await p.waitForTimeout(300);
 await p.locator('#rigwrap').screenshot({ path: 'test/shots/v16_b.png' });
 // new CPU needs paste again
-await p.evaluate(() => { const G = __rigsmith, S = G.get(); G.buy('cpu:r5-7600'); G.remove('cpu', S.build.cpu); G.install('cpu', S.inv[S.inv.length - 1].uid); });
+await p.evaluate(() => { const G = __rigsmith, S = G.get(); G.buy('cpu:r5-7600'); G.remove('cpu', S.build.cpu); G.install('cpu', S.inv[S.inv.length - 1].uid, true); });
 console.log('after new cpu pending', await p.evaluate(() => __rigsmith.asmPending().map(x => x.id)));
 await p.waitForTimeout(300); await p.click('#rigwrap [data-slot=cpu]'); await p.waitForTimeout(300);
 console.log('cpu sheet btn', await p.locator('.sheet-card [data-act=paste]').innerText());

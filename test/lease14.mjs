@@ -4,7 +4,7 @@ p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 
 await p.goto('http://localhost:8099/'); await p.waitForTimeout(600);
 await p.evaluate(() => { const G = __rigsmith; G.get().settings.intro = false; G.get().money = 90000; G.get().xp = 20000; });
 const out = await p.evaluate(() => { const G = __rigsmith, S = G.get(); const P = G.byCatAll ? null : null; const log = [];
-  for (const [slot, pid] of [['case', 'case:tower'], ['mobo', 'mobo:b650'], ['cpu', 'cpu:r5-7600'], ['cooler', 'cooler:tower'], ['ram', 'ram:d5-32-6000'], ['gpu', 'gpu:rtx4060'], ['psu', 'psu:650g'], ['drive', 'drive:nvme1'], ['os', 'os:win-home']]) { if (!G.buy(pid)) { log.push('buy fail ' + pid); continue; } const it = S.inv[S.inv.length - 1]; if (!G.install(slot, it.uid)) log.push('install fail ' + pid); }
+  for (const [slot, pid] of [['case', 'case:tower'], ['mobo', 'mobo:b650'], ['cpu', 'cpu:r5-7600'], ['cooler', 'cooler:tower'], ['ram', 'ram:d5-32-6000'], ['gpu', 'gpu:rtx4060'], ['psu', 'psu:650g'], ['drive', 'drive:nvme1'], ['os', 'os:win-home']]) { if (!G.buy(pid)) { log.push('buy fail ' + pid); continue; } const it = S.inv[S.inv.length - 1]; if (!G.install(slot, it.uid, true)) log.push('install fail ' + pid); }
   return log; });
 console.log('setup', JSON.stringify(out));
 await p.waitForTimeout(400);

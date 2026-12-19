@@ -47,6 +47,11 @@ function seedMarket() { MK.setSeed(Math.floor(S.day0 / 1000)); setClock(() => Ma
 
 // ---------- time & market ----------
 export const clockText = () => { const f = ((Date.now() - S.day0) % DAY_MS) / DAY_MS * 24, h = Math.floor(f), m = Math.floor((f - h) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], WKD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const CAL0 = Date.UTC(2025, 0, 1);
+const calD = d => new Date(CAL0 + Math.max(0, d | 0) * 864e5);
+export const dateText = d => { const t = calD(d); return t.getUTCDate() + ' ' + MON[t.getUTCMonth()] + ' ' + t.getUTCFullYear(); };
+export const weekday = d => WKD[calD(d).getUTCDay()];
 export const day = () => Math.floor((Date.now() - S.day0) / DAY_MS);
 export const level = () => { let l = 1, x = S.xp; while (x >= need(l)) { x -= need(l); l++; } return l; };
 export const need = l => Math.round(90 * Math.pow(l, 1.45));
@@ -109,8 +114,11 @@ export function buy(pid, qty = 1) {
   if (hooks.cashback) hooks.cashback(price);
   S.stats.bought += qty; questEvent('buy', qty); sfx('buy'); check(); save(); return true;
 }
+const heatUp = n => { if (S.bm) S.bm.heat = Math.min(100, (S.bm.heat || 0) + n); };
+export function hotInBuild() { const b = S.build, ids = [b.case, b.mobo, b.cpu, b.cooler, b.gpu, b.psu, b.net, b.rgb, b.os, ...b.ram, ...b.drives, ...b.fans].filter(Boolean); return ids.filter(u => { const i = invItem(u); return i && i.hot; }).length; }
 export function sell(uid) {
   const it = invItem(uid); if (!it || isInstalled(uid)) return false;
+  if (it.hot && Math.random() < 0.45) { const fine = Math.round(sellUSD(it) * 0.2); S.money = Math.max(0, S.money - fine); S.inv = S.inv.filter(i => i.uid !== uid); heatUp(12); addRep(-3); toast(`Serial flagged as stolen. Part confiscated and a ${fmt0(fine)} fine`, 'bad'); sfx('err'); save(); return false; }
   earn(sellUSD(it)); S.stats.sold++; S.inv = S.inv.filter(i => i.uid !== uid); sfx('buy'); check(); save(); return true;
 }
 const key = slot => ({ drive: 'drives', fan: 'fans' }[slot] || slot);
@@ -146,11 +154,14 @@ export function benchExtra(b = S.build) {
   const bi = b.bios || {}, cv = { silent: 6, balanced: 0, turbo: -5 }[bi.curve] || 0;
   return { pasteQ: b.pasteQ, dust: b.dust, tidy: b.tidy, oc: b.oc, lotCpu: lot(b.cpu), lotGpu: lot(b.gpu), curveT: cv, fpsMul: (1 + (bi.drv || 0) * 0.02 - (bi.bad ? 0.1 : 0)) * (bi.rebar ? 1.03 : 1), ramMul: bi.xmp ? 1.04 : 1 };
 }
-export function install(slot, uid) {
+export function install(slot, uid, force = false) {
   const b = S.build, it = invItem(uid), part = partOf(it);
   if (!part || part.cat !== slot) return false;
   const reason = fitReason(view(), slot, part);
   if (reason) { toast(reason, 'bad'); sfx('err'); return false; }
+  const pend = force ? [] : asmPending();
+  if (slot !== 'case' && slot !== 'mobo' && pend.some(x => x.id === 'screws')) { toast('Screw the board in first', 'bad'); sfx('err'); return false; }
+  if (slot === 'cooler' && pend.some(x => x.id === 'paste')) { toast('Apply thermal paste before the cooler', 'bad'); sfx('err'); return false; }
   b.powered = false; resetAsm(slot);
   if (MULTI.includes(slot)) b[key(slot)].push(uid); else b[slot] = uid;
   if (slot === 'cpu') b.pasteQ = 0.85;
@@ -167,7 +178,7 @@ export function asmSteps(v = view(), b = S.build) {
   const a = asmOf(b);
   return [
     { id: 'screws', label: 'Screw the board in', hint: 'Fasten the motherboard to the case standoffs', need: !!(v.case && v.mobo), done: a.screws },
-    { id: 'cables', label: 'Connect the cables', hint: 'Power supply to board, CPU and graphics card, plus drives', need: !!(v.mobo && v.psu), done: a.cables },
+    { id: 'cables', label: 'Connect the cables', hint: 'Power supply to board, CPU and graphics card, plus drives', need: !!(v.mobo && v.psu && v.cpu && v.ram.length), done: a.cables },
     { id: 'paste', label: 'Apply thermal paste', hint: 'Every new processor needs fresh paste before the cooler goes on', need: !!v.cpu, done: a.paste },
   ];
 }
@@ -221,7 +232,9 @@ export function pcValue(v, bm) {
 export function sellBuild() {
   const v = view(), bm = benchmark(v, benchExtra());
   if (!bm.ok || bm.outcome !== 'stable') return fail('Make the PC boot and pass a benchmark first');
-  const val = pcValue(v, bm); consumeBuild();
+  let val = pcValue(v, bm); const hot = hotInBuild();
+  if (hot) { heatUp(8 * hot); if (Math.random() < 0.4) { val = Math.round(val * 0.5); addRep(-4); toast('Buyer spotted a flagged serial and haggled hard', 'warn'); } }
+  consumeBuild();
   earn(val, 20 + Math.round(bm.score / 150)); S.stats.pcsSold++; questEvent('sellpc', 1); addRep(1);
   toast(`Sold your PC for ${fmt(val)}`, 'good'); sfx('cash'); check(); save(); return val;
 }
@@ -353,7 +366,10 @@ export function deliverBuild() {
   const over = (bm.gpuPerf / j.req.gpu + bm.cpuPerf / j.req.cpu) / 2;
   const tipMult = hasDecor('poster') ? 1.15 : 1;
   const tip = Math.round((j.pay * Math.min(0.2, Math.max(0, (over - 1) * 0.2)) + (S.build.pasteQ > 0.95 ? j.pay * 0.04 : 0) + (S.build.tidy > 0.8 ? j.pay * 0.03 : 0) + Math.max(0, bm.style - (j.req.style || 0)) * j.pay * 0.02) * tipMult);
+  const hot = hotInBuild(); let flagged = false;
+  if (hot) { heatUp(8 * hot); flagged = Math.random() < 0.4; }
   consumeBuild();
+  if (flagged) { addRep(-6); const p2 = Math.round(j.pay * 0.4); toast('The client found a flagged serial number. Pay cut to 40% and your reputation dropped', 'bad'); sfx('err'); return completeJob(j, Math.max(0, p2 - (j.advance || 0)), `Delivered ${j.title} with a hot part: ${fmt(p2)}`, 'built'); }
   addRep(2 + (tip > 0 ? 1 : 0) + (hasDecor('plant') ? 1 : 0) + (j.vip ? 2 : 0));
   const adv = j.advance || 0;
   return completeJob(j, j.pay + tip - adv, `Delivered ${j.title}: ${fmt(j.pay + tip - adv)}${adv ? ' now, ' + fmt(adv) + ' was paid upfront' : ''}${tip ? ', incl. ' + fmt(tip) + ' tip' : ''}`, 'built');
@@ -402,12 +418,12 @@ export function repairPC(j) {
   return v;
 }
 export const REPAIR_ACTIONS = [
-  { id: 'reseat', label: 'Reseat the graphics card', free: true, mini: 'screws' },
+  { id: 'reseat', label: 'Reseat the graphics card', free: true, mini: 'ram' },
   { id: 'clean', label: 'Clean out the dust', free: true, mini: 'dust' },
   { id: 'paste', label: 'Re-apply thermal paste', free: true, mini: 'paste' },
   { id: 'cables', label: 'Re-seat and tidy the cables', free: true, mini: 'cables' },
-  { id: 'cmos', label: 'Reset BIOS / swap CMOS battery', free: true },
-  { id: 'bios', label: 'Flash the latest BIOS', free: true },
+  { id: 'cmos', label: 'Reset BIOS / swap CMOS battery', free: true, mini: 'cmos' },
+  { id: 'bios', label: 'Flash the latest BIOS', free: true, mini: 'flash' },
   { id: 'os', label: 'Reinstall the operating system', free: true },
   { id: 'psu', label: 'Replace the power supply', cat: 'psu' },
   { id: 'ram', label: 'Replace the memory', cat: 'ram' },
@@ -536,7 +552,7 @@ export const ACH = [
   { id: 'first', name: 'First customer', desc: 'Deliver or fix your first order', test: s => s.stats.built + s.stats.repaired >= 1 },
   { id: 'b5', name: 'Rig factory', desc: 'Build 5 customer PCs', test: s => s.stats.built >= 5 },
   { id: 'r5', name: 'Doctor Rig', desc: 'Repair 5 PCs', test: s => s.stats.repaired >= 5 },
-  { id: 'rich', name: 'Four figures', desc: 'Hold $5,000 at once', test: s => s.money >= 5000 },
+  { id: 'rich', name: 'Four figures', desc: 'Hold 5,000 USD at once', test: s => s.money >= 5000 },
   { id: 'score3', name: 'Respectable', desc: 'Reach a score of 3,500', test: s => s.stats.best >= 3500 },
   { id: 'score9', name: 'Legendary', desc: 'Reach a score of 9,000', test: s => s.stats.best >= 9000 },
   { id: 'burn', name: 'Smoke show', desc: 'Burn out a part overclocking', test: s => s.stats.burned >= 1 },

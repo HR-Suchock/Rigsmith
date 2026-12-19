@@ -22,14 +22,14 @@ export async function bootScreen({ v, r, install, speed = 500, fast = false, bio
   const end = (ok) => { skipB.hidden = true; closeB.hidden = false; closeB.textContent = ok ? 'Done' : 'Close'; closeB.focus({ preventScroll: true }); };
   (async () => {
     try {
-      scr.className = 'mon-screen dark'; await w(500);
+      scr.className = 'mon-screen dark'; audio.play('powerup'); await w(500); audio.play('fanspin');
       const ramGB = v.ram.reduce((n, p) => n + p.gb, 0), failure = !r.ok ? r.failure : null;
       // dead before anything shows
       if (failure && ['NOPSU', 'NOMB'].includes(failure.code)) { scr.innerHTML = '<div class="nosig">No signal</div>'; audio.play('err'); await w(900); line(`<b>${esc(failure.title)}</b><br>${esc(failure.hint)}`, 'msg'); end(false); return; }
       scr.className = 'mon-screen bios';
       const vendor = (v.mobo.name.split(' ')[0] || 'BIOS').toUpperCase();
       scr.innerHTML = `<div class="bhead"><b>${esc(vendor)}</b><span>UEFI firmware 2.${(v.mobo.name.length % 9) + 1}</span></div>`;
-      audio.play('beep'); line(`${esc(v.mobo.name)}`); await w(300);
+      audio.play('beep'); audio.play('hdd'); line(`${esc(v.mobo.name)}`); await w(300);
       if (failure && ['NOCPU', 'NOCOOL'].includes(failure.code)) { audio.play('err'); await w(500); line(failure.code === 'NOCPU' ? 'CPU not detected' : 'CPU over temperature: system halted', 'err'); line(esc(failure.hint), 'dim'); end(false); return; }
       line(`CPU: ${esc(v.cpu.name)} @ ${(2.6 + v.cpu.perf / 40).toFixed(1)} GHz`); await w(350);
       // memory test counting up
@@ -65,9 +65,9 @@ export async function bootScreen({ v, r, install, speed = 500, fast = false, bio
         audio.play('success'); await w(500); scr.innerHTML = '<div class="sw"><h2>Restarting</h2><div class="dots"><i></i><i></i><i></i><i></i><i></i></div></div>'; await w(1400);
       }
       // OS splash and desktop
-      scr.className = 'mon-screen splash'; scr.innerHTML = `<div class="sw"><div class="dots big"><i></i><i></i><i></i><i></i><i></i></div><small>${esc(v.os.name)}</small></div>`; await w(1500);
+      scr.className = 'mon-screen splash'; scr.innerHTML = `<div class="sw"><div class="dots big"><i></i><i></i><i></i><i></i><i></i></div><small>${esc(v.os.name)}</small></div>`; audio.play('hdd'); await w(900); audio.play('hdd'); await w(600);
       const t = new Date(); const clock = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      scr.className = 'mon-screen desk'; audio.play('level');
+      scr.className = 'mon-screen desk'; audio.play('chime');
       scr.innerHTML = desktopHtml(v, ramGB, clock); wireDesktop(scr);
       end(true);
     } catch (e) { if (e !== 0) { console.error(e); finish(); } }

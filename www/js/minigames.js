@@ -25,11 +25,10 @@ const svgPt = (svg, e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y
 // ---------------------------------------------------------------- cable connection
 // Five real connector types, each with its own shape. Drag every plug to the socket it fits.
 const CABLES = [
-  { id: 'atx', name: '24-pin motherboard power', w: 66, h: 22, pins: [2, 12], color: '#e8edf2', sock: [214, 118] },
-  { id: 'cpu', name: '8-pin CPU power', w: 36, h: 22, pins: [2, 4], color: '#ffb020', sock: [112, 34] },
-  { id: 'pcie', name: '8-pin graphics power', w: 40, h: 20, pins: [2, 4], color: '#5cc8ff', sock: [96, 226], notch: true },
-  { id: 'sata', name: 'SATA data', w: 28, h: 12, pins: [1, 7], color: '#ff6b6b', sock: [236, 214], L: true },
-  { id: 'satap', name: 'SATA power', w: 40, h: 12, pins: [1, 15], color: '#3ddc97', sock: [236, 252] },
+  { id: 'atx', name: '24-pin motherboard power (yellow)', w: 66, h: 22, pins: [2, 12], color: '#f5c518', sock: [214, 118] },
+  { id: 'cpu', name: '8-pin CPU power (blue)', w: 36, h: 22, pins: [2, 4], color: '#3b82f6', sock: [112, 34] },
+  { id: 'pcie', name: '8-pin graphics power (red)', w: 40, h: 20, pins: [2, 4], color: '#ef4444', sock: [96, 226], notch: true },
+  { id: 'sata', name: 'SATA drive cable (green)', w: 40, h: 12, pins: [1, 7], color: '#22c55e', sock: [236, 232] },
 ];
 const plugShape = (c, x, y, ghost) => {
   const pins = []; const [rows, cols] = c.pins; const gx = (c.w - 8) / Math.max(1, cols - 1), gy = rows > 1 ? (c.h - 8) / (rows - 1) : 0;
@@ -39,23 +38,23 @@ const plugShape = (c, x, y, ghost) => {
     `<rect width="${c.w}" height="${c.h}" rx="3" fill="${ghost ? 'none' : '#20262e'}" stroke="${ghost ? '#46515f' : c.color}" stroke-width="2" ${ghost ? 'stroke-dasharray="3 2"' : ''}/>`;
   return `<g transform="translate(${x},${y})">${body}${pins.join('')}${notch}</g>`;
 };
-export const playCables = () => open('Connect the cables', 'Drag each plug to the socket with the same shape.', '<svg viewBox="0 0 300 340" class="msvg" id="cs"></svg>', (root, api) => {
+export const playCables = () => open('Connect the cables', 'Drag each coloured plug to the amber socket of the same shape, like on the build desk.', '<svg viewBox="0 0 300 340" class="msvg" id="cs"></svg>', (root, api) => {
   const svg = root.querySelector('#cs'); const PSU = [150, 322];
   svg.innerHTML = `<rect x="6" y="6" width="288" height="276" rx="14" fill="#10161d" stroke="#2a323d"/><rect x="26" y="52" width="150" height="150" rx="8" fill="#10301f" stroke="#1d5a3a"/>
   <rect x="36" y="62" width="64" height="64" rx="4" fill="#20262e" stroke="#46515f"/><text x="68" y="98" text-anchor="middle" font-size="9" fill="#7d8b9a">CPU</text>
   <rect x="116" y="70" width="12" height="90" fill="#20262e"/><rect x="132" y="70" width="12" height="90" fill="#20262e"/>
   <rect x="38" y="214" width="150" height="14" rx="3" fill="#20262e" stroke="#46515f"/><text x="113" y="224.5" text-anchor="middle" font-size="8" fill="#7d8b9a">GRAPHICS CARD SLOT</text>
   <rect x="198" y="52" width="86" height="148" rx="6" fill="none" stroke="#2a323d" stroke-dasharray="4 3"/><text x="241" y="66" text-anchor="middle" font-size="8" fill="#7d8b9a">MOTHERBOARD EDGE</text>
-  <rect x="204" y="196" width="80" height="80" rx="6" fill="#161b22" stroke="#2a323d"/><text x="244" y="208" text-anchor="middle" font-size="8" fill="#7d8b9a">STORAGE</text>
+  <rect x="204" y="196" width="80" height="80" rx="6" fill="#161b22" stroke="#2a323d"/><text x="244" y="208" text-anchor="middle" font-size="8" fill="#7d8b9a">DRIVE TRAY</text>
   <rect x="10" y="288" width="280" height="46" rx="10" fill="#161b22" stroke="#2a323d"/><text x="150" y="304" text-anchor="middle" font-size="9" fill="#7d8b9a">POWER SUPPLY CABLES</text>`;
   let wrong = 0, done = 0; const cableLayer = document.createElementNS(NS, 'g'), plugLayer = document.createElementNS(NS, 'g'); svg.append(cableLayer, plugLayer);
-  const sockets = CABLES.map(c => { const g = document.createElementNS(NS, 'g'); g.innerHTML = plugShape(c, c.sock[0], c.sock[1], true); svg.insertBefore(g, cableLayer); return g; });
-  const starts = CABLES.map((c, i) => [20 + i * 54, 300]);
+  const sockets = CABLES.map(c => { const g = document.createElementNS(NS, 'g'); g.innerHTML = plugShape(c, c.sock[0], c.sock[1], true) + `<rect x="${c.sock[0] - 3}" y="${c.sock[1] - 3}" width="${c.w + 6}" height="${c.h + 6}" rx="4" fill="none" stroke="#ffb020" stroke-width="1.5" class="pulsock"/>`; svg.insertBefore(g, cableLayer); return g; });
+  const starts = CABLES.map((c, i) => [34 + i * 68, 300]);
   CABLES.forEach((c, i) => {
-    const path = document.createElementNS(NS, 'path'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', c.color); path.setAttribute('stroke-width', 4); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('opacity', '.85'); cableLayer.appendChild(path);
+    const path = document.createElementNS(NS, 'path'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', c.color); path.setAttribute('stroke-width', 6); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('opacity', '.95'); const tube = path.cloneNode(); tube.setAttribute('stroke', '#0d1117'); tube.setAttribute('stroke-width', 9); tube.setAttribute('opacity', '1'); cableLayer.appendChild(tube); cableLayer.appendChild(path); path._tube = tube;
     const g = document.createElementNS(NS, 'g'); g.style.cursor = 'grab'; g.innerHTML = plugShape(c, 0, 0, false) + `<rect x="-8" y="-8" width="${c.w + 16}" height="${c.h + 16}" fill="transparent"/>`; plugLayer.appendChild(g);
     let x = starts[i][0] - c.w / 2 + 18, y = starts[i][1]; const origin = [x, y]; let lock = false, drag = null;
-    const draw = () => { g.setAttribute('transform', `translate(${x},${y})`); const sx = PSU[0] + (i - 2) * 22, ex = x + c.w / 2, ey = y + c.h / 2; path.setAttribute('d', `M${sx} 336 C ${sx} 290, ${ex} ${ey + 60}, ${ex} ${ey}`); };
+    const draw = () => { g.setAttribute('transform', `translate(${x},${y})`); const sx = PSU[0] + (i - 1.5) * 26, ex = x + c.w / 2, ey = y + c.h / 2; const dd = `M${sx} 336 C ${sx} 290, ${ex} ${ey + 60}, ${ex} ${ey}`; path.setAttribute('d', dd); path._tube.setAttribute('d', dd); };
     draw();
     g.addEventListener('pointerdown', e => { if (lock) return; drag = { dx: svgPt(svg, e).x - x, dy: svgPt(svg, e).y - y }; g.setPointerCapture(e.pointerId); g.style.cursor = 'grabbing'; play('tap'); api.say(c.name); });
     g.addEventListener('pointermove', e => { if (!drag) return; const p = svgPt(svg, e); x = clamp(p.x - drag.dx, 0, 300 - c.w); y = clamp(p.y - drag.dy, 0, 340 - c.h); draw();
@@ -63,7 +62,7 @@ export const playCables = () => open('Connect the cables', 'Drag each plug to th
     const release = () => {
       if (!drag) return; drag = null; g.style.cursor = 'grab';
       const hit = CABLES.findIndex(o => Math.hypot(x - o.sock[0], y - o.sock[1]) < 26);
-      if (hit === i) { x = c.sock[0]; y = c.sock[1]; draw(); lock = true; done++; play('clack'); api.say(`${c.name} connected (${done}/5)`); if (done === 5) { play('success'); setTimeout(() => api.finish(1 - 0.12 * wrong), 450); } }
+      if (hit === i) { x = c.sock[0]; y = c.sock[1]; draw(); lock = true; done++; play('snap'); api.say(`${c.name} connected (${done}/4)`); if (done === 4) { play('success'); setTimeout(() => api.finish(1 - 0.12 * wrong), 450); } }
       else { if (hit >= 0) { wrong++; play('err'); api.say(`That socket is shaped differently. ${c.name} does not fit there.`); } else api.say('Drag the plug onto its socket.'); x = origin[0]; y = origin[1]; draw(); }
     };
     g.addEventListener('pointerup', release); g.addEventListener('pointercancel', release);
@@ -141,32 +140,127 @@ export const playScrews = () => open('Mount it down', 'Tighten the screws in num
   });
 });
 
-// ---------------------------------------------------------------- dust (compressed air)
-export const playDust = (startDust = 1) => open('Blow out the dust', 'Drag the air can nozzle over the heatsink and fan. Hold the fan still in real life, then blow in short bursts.', '<canvas id="dc" width="300" height="240" class="msvg" aria-label="Dusty heatsink and fan"></canvas><div class="bar"><i id="dp"></i></div>', (root, api) => {
-  const cv = root.querySelector('#dc'), g = cv.getContext('2d');
+// ---------------------------------------------------------------- dust (three tools)
+const TOOLS = {
+  air: { name: 'Air can', r: 30, str: 0.55, snd: 'airburst', gap: 260, hint: 'Short bursts blow dust off the fins and fan blades.' },
+  brush: { name: 'Soft brush', r: 20, str: 0.3, snd: 'brush', gap: 90, hint: 'Gentle strokes lift stuck-on dust without spinning the fan.' },
+  vac: { name: 'Mini vacuum', r: 40, str: 0.4, snd: 'vac', gap: 170, hint: 'Pulls dust in. Wide, but weaker on caked-on grime.' },
+};
+export const playDust = (startDust = 1) => open('Clean the dust', 'Pick a tool, then drag it over the heatsink and the fan.', '<div class="seg mtools"></div><canvas id="dc" width="300" height="240" class="msvg" aria-label="Dusty heatsink and fan"></canvas><div class="bar"><i id="dp"></i></div>', (root, api) => {
+  const cv = root.querySelector('#dc'), g = cv.getContext('2d'); cv.addEventListener('contextmenu', e => e.preventDefault());
   const dust = document.createElement('canvas'); dust.width = 300; dust.height = 240; const d = dust.getContext('2d');
-  const n = Math.round(520 * clamp(startDust, 0.25, 1)); for (let i = 0; i < n; i++) { const x = 20 + Math.random() * 260, y = 20 + Math.random() * 200, r = 3 + Math.random() * 11; const gr = d.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(150,140,125,.55)'); gr.addColorStop(1, 'rgba(150,140,125,0)'); d.fillStyle = gr; d.beginPath(); d.arc(x, y, r, 0, 7); d.fill(); }
-  const puffs = []; let down = false, mx = 150, my = 120, last = 0, fanA = 0, raf;
-  const total = () => { const px = d.getImageData(0, 0, 300, 240).data; let c = 0, k = 0; for (let i = 3; i < px.length; i += 4 * 41) { k++; c += px[i]; } return k ? c / k : 0; };
+  const n = Math.round(620 * clamp(startDust, 0.25, 1));
+  for (let i = 0; i < n; i++) { const x = 20 + Math.random() * 260, y = 20 + Math.random() * 200, r = 3 + Math.random() * 11, gr = d.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(150,140,125,.55)'); gr.addColorStop(1, 'rgba(150,140,125,0)'); d.fillStyle = gr; d.beginPath(); d.arc(x, y, r, 0, 7); d.fill(); }
+  let tool = 'air', down = false, mx = 150, my = 120, fanA = 0, raf, lastSnd = 0; const puffs = [], flecks = [];
+  const bar = root.querySelector('.mtools'); bar.innerHTML = Object.entries(TOOLS).map(([k, t]) => `<button class="${k === tool ? 'on' : ''}" data-t="${k}">${t.name}</button>`).join('');
+  bar.onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; tool = b.dataset.t; bar.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); api.say(TOOLS[tool].hint); play('tap'); };
+  const total = () => { const px = d.getImageData(0, 0, 300, 240).data; let c = 0, k = 0; for (let i = 3; i < px.length; i += 4 * 37) { k++; c += px[i]; } return k ? c / k : 0; };
   const s0 = total() || 1;
   const scene = () => {
     g.fillStyle = '#10161d'; g.fillRect(0, 0, 300, 240); g.fillStyle = '#3a4350'; g.fillRect(20, 20, 260, 200);
-    g.fillStyle = '#5b6672'; for (let i = 0; i < 22; i++) g.fillRect(24 + i * 11.6, 24, 6, 192);
-    g.save(); g.translate(150, 120); g.rotate(fanA); g.fillStyle = '#1a2028'; g.beginPath(); g.arc(0, 0, 84, 0, 7); g.fill(); g.fillStyle = '#2b323c'; for (let b = 0; b < 7; b++) { g.rotate(Math.PI * 2 / 7); g.beginPath(); g.ellipse(40, 0, 36, 14, 0.3, 0, 7); g.fill(); } g.restore();
-    g.fillStyle = '#0d1117'; g.beginPath(); g.arc(150, 120, 14, 0, 7); g.fill();
+    const fin = g.createLinearGradient(0, 0, 300, 0); fin.addColorStop(0, '#4b5563'); fin.addColorStop(0.5, '#7b8794'); fin.addColorStop(1, '#4b5563'); g.fillStyle = fin; for (let i = 0; i < 22; i++) g.fillRect(24 + i * 11.6, 24, 6, 192);
+    g.fillStyle = '#b87333'; for (let k = 0; k < 3; k++) g.fillRect(20, 70 + k * 40, 260, 6);
+    g.save(); g.translate(150, 120); g.rotate(fanA); g.fillStyle = '#12171e'; g.beginPath(); g.arc(0, 0, 86, 0, 7); g.fill();
+    for (let b = 0; b < 9; b++) { g.rotate(Math.PI * 2 / 9); g.fillStyle = '#2b323c'; g.beginPath(); g.ellipse(42, 0, 38, 13, 0.35, 0, 7); g.fill(); g.strokeStyle = '#3d4856'; g.lineWidth = 1; g.stroke(); } g.restore();
+    g.fillStyle = '#0d1117'; g.beginPath(); g.arc(150, 120, 16, 0, 7); g.fill(); g.strokeStyle = '#46515f'; g.stroke();
     g.drawImage(dust, 0, 0);
-    puffs.forEach(p => { g.fillStyle = `rgba(220,232,245,${p.a})`; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); }); // air
-    if (down) { g.strokeStyle = '#cdd6df'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(mx + 34, my + 34); g.lineTo(mx + 8, my + 8); g.stroke(); }
+    flecks.forEach(p => { g.fillStyle = `rgba(160,150,135,${p.a})`; g.fillRect(p.x, p.y, 2, 2); });
+    puffs.forEach(p => { g.fillStyle = `rgba(220,232,245,${p.a})`; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); });
+    const T = TOOLS[tool], tx = mx + 22, ty = my + 22; g.lineCap = 'round';
+    if (tool === 'air') { g.strokeStyle = '#d34b4b'; g.lineWidth = 14; g.beginPath(); g.moveTo(tx + 26, ty + 26); g.lineTo(tx + 10, ty + 10); g.stroke(); g.strokeStyle = '#cdd6df'; g.lineWidth = 4; g.beginPath(); g.moveTo(tx + 10, ty + 10); g.lineTo(tx - 6, ty - 6); g.stroke(); }
+    else if (tool === 'brush') { g.strokeStyle = '#6b4a2b'; g.lineWidth = 9; g.beginPath(); g.moveTo(tx + 30, ty + 30); g.lineTo(tx + 8, ty + 8); g.stroke(); g.strokeStyle = '#e6d3a8'; g.lineWidth = 13; g.beginPath(); g.moveTo(tx + 8, ty + 8); g.lineTo(tx - 2, ty - 2); g.stroke(); }
+    else { g.strokeStyle = '#2f9e8f'; g.lineWidth = 16; g.beginPath(); g.moveTo(tx + 30, ty + 30); g.lineTo(tx + 6, ty + 6); g.stroke(); g.strokeStyle = '#0d1117'; g.lineWidth = 20; g.beginPath(); g.moveTo(tx + 6, ty + 6); g.lineTo(tx - 4, ty - 4); g.stroke(); }
   };
-  const step = t => {
-    fanA += down ? 0.35 : 0.01; for (const p of puffs) { p.r += 0.9; p.a -= 0.05; } while (puffs.length && puffs[0].a <= 0) puffs.shift();
+  const step = () => {
+    fanA += tool === 'air' && down ? 0.4 : tool === 'brush' && down ? 0.02 : 0.012;
+    for (const p of puffs) { p.r += 0.9; p.a -= 0.05; } while (puffs.length && puffs[0].a <= 0) puffs.shift();
+    for (const p of flecks) { p.x += p.vx; p.y += p.vy; p.a -= 0.025; } while (flecks.length && flecks[0].a <= 0) flecks.shift();
     scene(); const c = 1 - clamp(total() / s0, 0, 1); root.querySelector('#dp').style.width = Math.round(c * 100) + '%';
-    if (c >= 0.96 && api.alive()) { api.say('Spotless.'); play('success'); api.finish(1); return; }
+    if (c >= 0.95 && api.alive()) { api.say('Spotless.'); play('success'); play('fanspin'); api.finish(1); return; }
     if (api.alive()) raf = requestAnimationFrame(step);
   };
-  const blow = e => { const r = cv.getBoundingClientRect(); mx = (e.clientX - r.left) * 300 / r.width; my = (e.clientY - r.top) * 240 / r.height; puffs.push({ x: mx, y: my, r: 6, a: 0.35 }); d.globalCompositeOperation = 'destination-out'; const gr = d.createRadialGradient(mx, my, 4, mx, my, 30); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = gr; d.beginPath(); d.arc(mx, my, 30, 0, 7); d.fill(); d.globalCompositeOperation = 'source-over'; if (performance.now() - last > 90) { last = performance.now(); play('whoosh'); } };
-  cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); blow(e); }); cv.addEventListener('pointermove', e => down && blow(e));
+  const apply = e => {
+    const r = cv.getBoundingClientRect(); mx = (e.clientX - r.left) * 300 / r.width; my = (e.clientY - r.top) * 240 / r.height; const T = TOOLS[tool];
+    if (tool === 'vac') puffs.push({ x: mx + (Math.random() - 0.5) * 50, y: my + (Math.random() - 0.5) * 50, r: 14, a: 0.12 }); else puffs.push({ x: mx, y: my, r: 6, a: 0.3 });
+    for (let k = 0; k < 4; k++) flecks.push({ x: mx, y: my, vx: (tool === 'vac' ? -1 : 1) * (Math.random() * 3 - 1), vy: Math.random() * 3 - 1.5, a: 0.8 });
+    d.globalCompositeOperation = 'destination-out'; const gr = d.createRadialGradient(mx, my, 3, mx, my, T.r); gr.addColorStop(0, `rgba(0,0,0,${T.str})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = gr; d.beginPath(); d.arc(mx, my, T.r, 0, 7); d.fill(); d.globalCompositeOperation = 'source-over';
+    const now = performance.now(); if (now - lastSnd > T.gap) { lastSnd = now; play(T.snd); }
+  };
+  cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); apply(e); }); cv.addEventListener('pointermove', e => down && apply(e));
   const up = () => { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  raf = requestAnimationFrame(step);
-  api.say('Hold and drag across the fins.');
+  raf = requestAnimationFrame(step); api.say(TOOLS.air.hint);
+});
+
+// ---------------------------------------------------------------- RAM / card seating
+// Press both ends alternately until the latches snap shut.
+export const playRam = (what = 'memory stick') => open('Seat the ' + what, 'Press down on one end, then the other, until both latches click.', '<svg viewBox="0 0 300 180" class="msvg" id="rs"></svg>', (root, api) => {
+  const svg = root.querySelector('#rs'); let L = 0, R = 0, wrong = 0, ends = [0, 0];
+  const draw = () => {
+    const y = 60 + (1 - Math.min(L, R)) * 22 + Math.abs(L - R) * 6;
+    svg.innerHTML = `<rect x="6" y="6" width="288" height="168" rx="14" fill="#10161d" stroke="#2a323d"/><rect x="24" y="128" width="252" height="26" rx="4" fill="#1d5a3a" stroke="#2f6a49"/>
+    <rect x="36" y="134" width="228" height="12" rx="2" fill="#0d1117"/>
+    <g transform="translate(0 ${y - 60})"><rect x="40" y="60" width="220" height="62" rx="4" fill="#1b2a22" stroke="#3d6b53"/>${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="${58 + i * 24}" y="74" width="16" height="24" rx="2" fill="#20262e" stroke="#46515f"/>`).join('')}<rect x="40" y="112" width="220" height="10" fill="#c9a24a" opacity=".85"/><text x="150" y="68" text-anchor="middle" font-size="8" fill="#7d8b9a">${what.toUpperCase()}</text></g>
+    ${[[24, L], [276, R]].map(([x, v], i) => `<g data-e="${i}" style="cursor:pointer"><rect x="${x - 12}" y="${96 - v * 30}" width="24" height="${46 + v * 30}" rx="5" fill="${v >= 1 ? '#3ddc97' : '#ffb020'}" opacity=".9"/><rect x="${x - 22}" y="50" width="44" height="100" fill="transparent"/></g>`).join('')}
+    <path d="M150 28v20m0 0l-8-8m8 8l8-8" stroke="#ffb020" stroke-width="3" fill="none" class="pulsock"/>`;
+    svg.querySelectorAll('[data-e]').forEach(g => g.addEventListener('pointerdown', () => press(+g.dataset.e)));
+  };
+  const press = i => {
+    if (!api.alive()) return; const o = 1 - i, other = i ? L : R;
+    if (other - (i ? R : L) < -0.45 && false) return;
+    const cur = i ? R : L; if (cur >= 1) return; const gap = Math.abs((i ? R : L) + 0.5 - other);
+    const n = Math.min(1, cur + 0.5); if (Math.abs(n - other) > 0.5) { wrong++; play('err'); api.say('Press the other end too. Do not force one side.'); return; }
+    if (i) R = n; else L = n; play(n >= 1 ? 'seat' : 'tap'); ends[i] = n; draw();
+    if (L >= 1 && R >= 1) { api.say('Both latches clicked. Seated.'); play('success'); setTimeout(() => api.finish(1 - 0.15 * wrong), 400); } else api.say(n >= 1 ? 'One side clicked. Now the other.' : 'Pressing...');
+  };
+  draw();
+});
+
+// ---------------------------------------------------------------- CMOS battery
+export const playCmos = () => open('Swap the CMOS battery', 'Tap the clip to pop the old coin cell out, then drop the new one in with the plus side up.', '<svg viewBox="0 0 300 180" class="msvg" id="cb"></svg>', (root, api) => {
+  const svg = root.querySelector('#cb'); let st = 0, plus = true, wrong = 0;
+  const draw = () => {
+    svg.innerHTML = `<rect x="6" y="6" width="288" height="168" rx="14" fill="#10161d" stroke="#2a323d"/><rect x="60" y="30" width="180" height="120" rx="8" fill="#1d5a3a" stroke="#2f6a49"/><circle cx="150" cy="90" r="34" fill="#0d1117" stroke="#46515f" stroke-width="3"/>
+    ${st === 0 ? `<circle cx="150" cy="90" r="28" fill="#c9d1d9" stroke="#8a96a3"/><text x="150" y="95" text-anchor="middle" font-size="12" fill="#3b4450">CR2032 +</text><rect x="222" y="82" width="26" height="16" rx="3" fill="#ffb020" data-clip class="pulsock" style="cursor:pointer"/><text x="235" y="110" text-anchor="middle" font-size="8" fill="#ffb020">CLIP</text>` : ''}
+    ${st === 1 ? `<g data-coin style="cursor:pointer"><circle cx="150" cy="150" r="22" fill="#c9d1d9" stroke="#8a96a3"/><text x="150" y="154" text-anchor="middle" font-size="11" fill="#3b4450">${plus ? '+' : '–'}</text></g><text x="150" y="170" text-anchor="middle" font-size="8" fill="#7d8b9a">Tap the coin to flip it, drag it up to insert</text><rect x="120" y="56" width="60" height="22" rx="4" fill="none" stroke="#ffb020" class="pulsock" data-slot style="cursor:pointer"/><text x="150" y="70" text-anchor="middle" font-size="9" fill="#ffb020">INSERT</text>` : ''}
+    ${st === 2 ? `<circle cx="150" cy="90" r="28" fill="#c9d1d9" stroke="#8a96a3"/><text x="150" y="95" text-anchor="middle" font-size="12" fill="#3b4450">CR2032 +</text>` : ''}`;
+    const clip = svg.querySelector('[data-clip]'); if (clip) clip.addEventListener('pointerdown', () => { st = 1; play('snap'); api.say('Old cell out. Insert the new one with + facing up.'); draw(); });
+    const coin = svg.querySelector('[data-coin]'); if (coin) coin.addEventListener('pointerdown', () => { plus = !plus; play('tick'); draw(); });
+    const slot = svg.querySelector('[data-slot]'); if (slot) slot.addEventListener('pointerdown', () => { if (!plus) { wrong++; play('err'); api.say('Wrong way round. Flip the coin so + faces up.'); return; } st = 2; play('seat'); api.say('Battery fitted. Clock and settings reset.'); draw(); setTimeout(() => { play('success'); api.finish(1 - 0.2 * wrong); }, 500); });
+  };
+  plus = false; draw();
+});
+
+// ---------------------------------------------------------------- BIOS flash
+export const playFlash = () => open('Flash the BIOS', 'Hold the button to write the new firmware. Do not let go: a stopped flash can brick the board.', '<div class="flashbox"><div class="flashlog" id="fl">Ready.</div><div class="bar"><i id="fp"></i></div></div><button class="btn primary wide" id="fb">Hold to flash</button>', (root, api) => {
+  const bar = root.querySelector('#fp'), log = root.querySelector('#fl'), btn = root.querySelector('#fb'); let p = 0, hold = false, last = 0, raf, drops = 0, done = false;
+  const LINES = ['Erasing flash block 0', 'Writing block 1/8', 'Writing block 3/8', 'Writing block 5/8', 'Verifying checksum', 'Writing block 7/8', 'Finalising'];
+  const loop = t => {
+    if (!api.alive() || done) return; const dt = (t - last) / 1000; last = t;
+    if (hold) { p = Math.min(1, p + dt / 5); if (Math.floor(p * 40) !== loop.k) { loop.k = Math.floor(p * 40); play('tick'); } log.textContent = LINES[Math.min(LINES.length - 1, Math.floor(p * LINES.length))]; }
+    bar.style.width = Math.round(p * 100) + '%';
+    if (p >= 1) { done = true; log.textContent = 'Flash complete. Rebooting.'; play('chime'); setTimeout(() => api.finish(1 - 0.15 * drops), 600); return; }
+    raf = requestAnimationFrame(loop);
+  };
+  loop.k = -1;
+  btn.addEventListener('pointerdown', e => { hold = true; btn.setPointerCapture(e.pointerId); last = performance.now(); play('hdd'); });
+  const up = () => { if (!hold) return; hold = false; if (p > 0 && p < 1) { drops++; p = Math.max(0, p - 0.2); log.textContent = 'Write interrupted. Retrying block...'; play('err'); api.say('Stay on the button. The flash rolled back a little.'); } };
+  btn.addEventListener('pointerup', up); btn.addEventListener('pointercancel', up); btn.addEventListener('contextmenu', e => e.preventDefault());
+  last = performance.now(); raf = requestAnimationFrame(loop); api.say('Hold the button until it reaches 100%.');
+});
+
+// ---------------------------------------------------------------- CPU socket lever
+export const playSocket = () => open('Seat the processor', 'Rotate the chip until the gold triangle matches the socket, drop it in, then push the lever down.', '<svg viewBox="0 0 300 240" class="msvg" id="sk"></svg><div class="btns"><button class="btn" id="sr">Rotate</button><button class="btn primary" id="sd">Drop in</button></div>', (root, api) => {
+  const svg = root.querySelector('#sk'); let rot = Math.floor(1 + Math.random() * 3), placed = false, lever = 0, wrong = 0;
+  const draw = () => {
+    svg.innerHTML = `<rect x="6" y="6" width="288" height="228" rx="14" fill="#10161d" stroke="#2a323d"/><rect x="60" y="30" width="150" height="150" rx="6" fill="#1d5a3a" stroke="#2f6a49"/><rect x="76" y="46" width="118" height="118" rx="4" fill="#0d1117" stroke="#8a96a3"/>
+    <path d="M76 46l16 0l-16 16z" fill="#ffb020"/>
+    <g transform="translate(${placed ? 0 : 0} ${placed ? 0 : 0})"><g transform="rotate(${rot * 90} ${placed ? 135 : 135} ${placed ? 105 : 105})" ${placed ? '' : 'opacity=".95"'}><rect x="86" y="56" width="98" height="98" rx="6" fill="#aeb8c4" stroke="#6b7683" stroke-width="2"/><path d="M86 56l14 0l-14 14z" fill="#ffb020"/><text x="135" y="110" text-anchor="middle" font-size="10" fill="#3b4450">CPU</text></g></g>
+    <g transform="rotate(${lever * -80} 226 160)"><rect x="224" y="40" width="5" height="126" rx="2" fill="#cdd6df" stroke="#8a96a3"/><rect x="214" y="30" width="26" height="12" rx="6" fill="#cdd6df"/></g>
+    <text x="150" y="214" text-anchor="middle" font-size="10" fill="#7d8b9a">${placed ? (lever > 0.5 ? 'Locked' : 'Drag the lever down') : 'Match the gold triangles'}</text>`;
+  };
+  const sd = root.querySelector('#sd'), sr = root.querySelector('#sr');
+  sr.onclick = () => { if (placed) return; rot = (rot + 1) % 4; play('tick'); draw(); };
+  sd.onclick = () => { if (placed) return; if (rot % 4 !== 0) { wrong++; play('err'); api.say('The triangles do not line up. Never force it.'); return; } placed = true; play('seat'); sr.disabled = sd.disabled = true; api.say('Seated. Now push the lever down.'); draw(); };
+  svg.addEventListener('pointerdown', e => { if (!placed || lever >= 1) return; const p = svgPt(svg, e); if (p.x < 190) return; lever = 1; play('lever'); draw(); api.say('Locked down. The processor is secure.'); setTimeout(() => { play('success'); api.finish(1 - 0.2 * wrong); }, 500); });
+  draw();
 });
