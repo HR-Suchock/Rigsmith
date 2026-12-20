@@ -65,3 +65,14 @@ Evidence: ads/monetisation theme, several reviews, two sources (thin).
 - Mini-games: dust cleaning with air can, brush and vacuum plus new sounds; cable game restyled to match bench plugs and sockets; new RAM/card seating, CMOS battery, BIOS flash and CPU socket lever games wired into the repair desk.
 - Company contracts: multi-PC deals with deposits, deadlines, penalties and client relationship tiers.
 - Real-looking SVG part art in shop, rack and part sheets; startup sounds (power-up, fan spin, drive seek, chime).
+
+## v1.7.1
+- Workflow job renamed to "Build APK and AAB".
+- Build desk auto-opens mini-games: screws on motherboard/case (placed or replaced), thermal paste on CPU, cable game when the PSU is replaced after cables were done.
+- Assembly card redesigned (one row per pending step, no "N to do" chip); paste/cable items removed from Tune & finish.
+- PC storage: store finished PCs, sell, deliver, take apart, move to bench. Delivery, sell, AI lease and mining all ask which PC (bench or storage) with specs, value and requirement checks.
+- Removing an AI node or mining rig offers dismantle to rack, store in PC storage, or scrap.
+- Order and inbox text follow the chosen currency; income per minute shows cents when small (AI lease demand explained in-game).
+- Search boxes: Enter/Search key hides the keyboard and shows results (shop and quick-buy).
+- Settings/back goes to where you were. CMOS mini-game is two taps. Dust tools use held loop sounds that follow the finger.
+- Used market screen replaced by Market desk (movers, sell parts, price watch).

@@ -42,8 +42,8 @@ export function init(h) {
     o += card(`<h3>Local AI benchmark</h3><p class="muted small">Tokens per second running open models on your current bench build. VRAM decides if a model fits, memory bandwidth decides the speed.</p>${v.cpu ? barChart(rows, { suffix: ' t/s', title: 'Tokens per second by model' }) : '<p class="muted">Build a PC first.</p>'}${v.cpu ? `<table class="fps">${rows.map(r => `<tr><td>${r.label}</td><td>${r.value ? r.value + ' t/s' : 'no fit'}</td><td class="muted">${r.mode}</td></tr>`).join('')}</table>` : ''}`);
     o += card(`<div class="row"><div><h3>Smith, your build advisor</h3><p class="muted small">Runs on your device. No account needed.</p></div></div><div class="btns"><button class="btn sm" data-act="smith" data-v="review">Review my build</button><button class="btn sm" data-act="smith" data-v="upgrade">What to upgrade?</button><button class="btn sm" data-act="smith" data-v="ai">AI readiness</button></div>${advice ? `<div class="smith">${advice.map(x => `<p>${esc(x)}</p>`).join('')}</div>` : ''}`);
     o += `<h3 class="sec">AI compute leasing <small class="muted">demand ×${X.aiDemand().toFixed(2)}</small></h3>`;
-    o += s.ai.nodes.map((n, i) => card(`<div class="row"><div><h3>${esc(n.name)}</h3><p class="muted small">${n.tps} tokens/s · ${n.draw} W</p></div><div class="right"><b class="good">+${f(X.nodeIncome(n))}/min</b><button class="btn sm danger" data-act="nodestop" data-id="${i}">Scrap</button></div></div>`)).join('');
-    o += card(`<p class="muted small">Turn your finished bench PC into a rented inference node. It leaves the bench and pays every minute, even while you are away. Slots ${s.ai.nodes.length}/${X.nodeCap()}.</p><button class="btn primary wide" data-act="nodestart">Lease this PC</button>`);
+    o += s.ai.nodes.map((n, i) => card(`<div class="row"><div><h3>${esc(n.name)}</h3><p class="muted small">${n.tps} tokens/s · ${n.draw} W</p></div><div class="right"><b class="good">+${G.fmtRate(X.nodeIncome(n))}/min</b><button class="btn sm danger" data-act="nodestop" data-id="${i}">Remove</button></div></div>`)).join('');
+    o += card(`<p class="muted small">Lease a finished PC from your bench or PC storage as a rented inference node. It pays every minute, even while you are away. Income = tokens per second × market demand − electricity. Demand swings between ×0.7 and ×1.6 every few days, so a node that paid about $1 a minute in a hot market can pay cents in a cold one. Slots ${s.ai.nodes.length}/${X.nodeCap()}.</p><button class="btn primary wide" data-act="nodestart">Lease this PC</button>`);
     return o;
   };
   const conView = () => {
@@ -75,7 +75,8 @@ export function init(h) {
     amtok: () => { const i = document.getElementById('amtin'); const raw = i ? parseFloat(i.value) : 0, v0 = raw / rate(), v = amt && v0 > amt.max && v0 - amt.max < 0.01 ? amt.max : v0; if (amt && raw > 0 && amt.cb(v)) { amt = null; closeSheet(); } },
     paymode: e => { X.setMode(e.v); },
     bmbuy: e => X.buyBM(e.id), fence: e => X.fence(e.id), launder: e => X.launder(e.id), bmjob: () => X.nightJob(),
-    nodestart: () => X.startNode(), nodestop: e => ask('Scrap this node?', 'The PC is gone for good.', () => { X.stopNode(+e.id); closeSheet(); }, 'Scrap'),
+    nodestart: () => h.pickPC('AI Lab', 'Lease this PC', null, id => h.runOn(id, () => X.startNode()), { always: true, hint: 'Pick the PC to lease out. It needs a graphics card with enough memory for the 7B model.' }),
+    nodestop: e => { const n = G.get().ai.nodes[+e.id]; if (n) h.scrapChoice('node', !!n.pc, how => X.stopNode(+e.id, how)); },
     smith: e => { advice = X.advise(e.v); h.render(); }, conclaim: e => X.checkContract(+e.id), coaccept: e => { X.acceptCompany(+e.id); h.render(); }, codeliver: e => { X.deliverCompany(+e.id); h.render(); }, codrop: e => { ask('Cancel this contract?', 'You lose the deposit and pay a 20% penalty.', () => { X.dropCompany(+e.id); h.render(); }); },
     bios: e => { X.setBios(e.k, e.v); }, driver: () => X.updateDriver(),
   };

@@ -12,7 +12,7 @@ await p.evaluate(() => { __rigsmith.save(false); });
 await p.click('.tabs [data-v=more]'); await p.click('[data-act=moretab][data-v=ai]'); await p.waitForTimeout(300);
 const lease = p.locator('[data-act=nodestart]'); console.log('lease btns', await lease.count());
 const res = await p.evaluate(() => { const X = null; return Object.keys(__rigsmith).length; });
-if (await lease.count()) { await lease.first().click(); await p.waitForTimeout(500); }
+if (await lease.count()) { await lease.first().click(); await p.waitForTimeout(400); await p.click('[data-act=pcpick]'); await p.waitForTimeout(500); }
 const st = await p.evaluate(() => { const G = __rigsmith, S = G.get(); return { nodes: S.ex ? S.ex.ai.nodes.length : (S.ai ? S.ai.nodes.length : '?'), inv: S.inv.length, build: Object.entries(S.build).filter(([k, v]) => v && (Array.isArray(v) ? v.length : typeof v === 'string')).map(x => x[0]) }; });
 console.log(JSON.stringify(st));
 for (const [tab] of [['home'], ['orders'], ['bench'], ['shop'], ['more']]) { await p.click(`.tabs [data-v=${tab}]`); await p.waitForTimeout(250); }

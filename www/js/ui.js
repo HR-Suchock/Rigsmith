@@ -1,5 +1,5 @@
 import * as G from './state.js';
-import { CATS, BY_ID, byCat, SLOTS, MULTI } from './parts.js';
+import { CATS, BY_ID, byCat, released, SLOTS, MULTI } from './parts.js';
 import { fitReason, totalRam, styleScore } from './compat.js';
 import { boot, benchmark, thermals, GAMES, rating } from './sim.js';
 import { renderRig } from './rig.js';
@@ -17,6 +17,7 @@ TUT.setNav(t => { if (!t) return; ui.tab = t; ui.more = null; sheet = null; rend
 export const startTutorial = TUT.start;
 
 const app = document.getElementById('app');
+const curText = t => String(t == null ? '' : t).replace(/([$৳])\s?(\d[\d,]*(?:\.\d+)?)/g, (_, c, n) => { const v = parseFloat(n.replace(/,/g, '')); const usd = c === '৳' ? v / G.get().feed.fx : v; return G.fmt0(usd); });
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ui = { tab: 'home', bench: 'build', more: null, shop: 'new', cat: 'gpu', q: '', sort: 'price', fit: false };
 const navStack = [];
@@ -73,6 +74,15 @@ export function applySettings() {
   audio.configure({ sound: s.sound, music: s.music, master: s.master, musicVol: s.musicVol, sfxVol: s.sfxVol, track: s.track });
 }
 const HAP = { click: 8, clack: 14, buy: 12, cash: [15, 30, 15], err: [30, 40, 30], crash: 90, pop: 140, level: [20, 40, 20, 40, 30], screw: 6, power: 40 };
+let miniQ = Promise.resolve();
+G.hooks.installed = (slot, ctx) => {
+  if (window.__skipMini || TUT.active && TUT.active()) return;
+  const run = [];
+  if (slot === 'mobo' || slot === 'case') run.push('screws');
+  if (slot === 'cpu') run.push('paste');
+  if ((slot === 'psu' || slot === 'mobo') && ctx.wasCables) run.push('cables');
+  for (const id of run) miniQ = miniQ.then(async () => { await new Promise(r => setTimeout(r, 500)); if (!G.asmPending().some(x => x.id === id)) return; await asmFlow(id, true); });
+};
 G.hooks.sfx = n => { audio.play(n); const s = G.get(); if (s && s.settings.haptics && navigator.vibrate && HAP[n]) { try { navigator.vibrate(HAP[n]); } catch { /* unsupported */ } } };
 export function toast(msg, kind = 'info') {
   const t = document.createElement('div'); t.className = 'toast ' + kind; t.setAttribute('role', 'status');
@@ -167,7 +177,7 @@ function paintSheet() {
 }
 let rafPending = false;
 export function render() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; paint(); }); }
-const moneyHtml = () => { const inc = G.incomePerMin(); return `${esc(G.fmt0(G.get().money))}${inc ? `<small>+${esc(G.fmt0(inc))}/min</small>` : ''}`; };
+const moneyHtml = () => { const inc = G.incomePerMin(); return `${esc(G.fmt0(G.get().money))}${inc ? `<small>+${esc(G.fmtRate(inc))}/min</small>` : ''}`; };
 export function refreshHud() { const m = document.querySelector('.hud .money'); if (!m) return; const h = moneyHtml(); if (m.dataset.h !== h) { m.innerHTML = h; m.dataset.h = h; } const d = document.querySelector('.hud .hday'); if (d) d.textContent = `${G.dateText(G.day())} · ${G.clockText()}`; }
 const HS = '.chips, .seg.scroll, .hscroll';
 function paint() {
@@ -244,9 +254,8 @@ function slotRows(b) {
   }).join('');
 }
 function asmCard(v) {
-  const st = G.asmSteps(v).filter(x => x.need && !x.done); if (!st.length) return '';
-  const nxt = st[0];
-  return card(`<div class="row"><div><h3>Assembly</h3><p class="muted small">${esc(nxt.label)} before you continue</p></div>${chip(`${st.length} to do`, 'warn')}</div><ul class="asmlist">${st.map(x => `<li><span class="dot">${ico('tool')}</span><div><b>${x.label}</b><small class="muted">${x.hint}</small></div><button class="btn sm primary" data-act="asm" data-v="${x.id}">Start</button></li>`).join('')}</ul>`, 'asmcard');
+  const st = G.asmPending(); if (!st.length) return '';
+  return card(st.map(x => `<div class="asmrow"><span class="asmic">${ico('tool')}</span><div class="asmtx"><b>${x.label}</b><small>${x.hint}</small></div><button class="btn sm primary" data-act="asm" data-v="${x.id}">Start</button></div>`).join(''), 'asmcard');
 }
 function benchView() {
   const seg = `<div class="seg">${[['build', 'Build'], ['repair', 'Repair desk']].map(([k, l]) => `<button data-act="benchtab" data-v="${k}" class="${ui.bench === k ? 'on' : ''}">${l}${k === 'repair' && G.activeJob() && G.activeJob().kind === 'repair' ? ' •' : ''}</button>`).join('')}</div>`;
@@ -351,14 +360,14 @@ function shopView() {
   const seg = `<div class="seg">${[['new', 'New parts'], ['used', 'Used market']].map(([k, l]) => `<button data-act="shopmode" data-v="${k}" class="${ui.shop === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (ui.shop === 'used') return seg + usedView();
   return seg + `<div class="chips" role="tablist">${CATS.map(c => `<button class="cat ${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-v="${c.id}">${ico(c.id)}${c.label}</button>`).join('')}</div>
-  <div class="tools-row"><input id="q" type="search" placeholder="Search parts" value="${esc(ui.q)}" aria-label="Search parts"><select id="sort" aria-label="Sort"><option value="price" ${ui.sort === 'price' ? 'selected' : ''}>Price</option><option value="perf" ${ui.sort === 'perf' ? 'selected' : ''}>Power</option><option value="name" ${ui.sort === 'name' ? 'selected' : ''}>Name</option></select></div>
+  <div class="tools-row"><input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search parts" value="${esc(ui.q)}" aria-label="Search parts"><select id="sort" aria-label="Sort"><option value="price" ${ui.sort === 'price' ? 'selected' : ''}>Price</option><option value="perf" ${ui.sort === 'perf' ? 'selected' : ''}>Power</option><option value="name" ${ui.sort === 'name' ? 'selected' : ''}>Name</option></select></div>
   <label class="check-row"><input type="checkbox" id="fit" ${ui.fit ? 'checked' : ''}> Only parts that fit my current build</label><div id="plist">${shopList()}</div><p class="muted small">Prices move with the in-game market. Check News for why.</p>`;
 }
 
 // ---------- MORE ----------
 const MORE_GROUPS = [
-  ['Your shop', [['inv', 'Inventory', 'box'], ['up', 'Workshop', 'tool'], ['quests', 'Quests', 'star'], ['hall', 'Hall of fame', 'cup'], ['stats', 'Progress', 'chart']]],
-  ['Market', [['news', 'News', 'news'], ['market', 'Used market', 'shop'], ['black', 'Black market', 'mask']]],
+  ['Your shop', [['inv', 'Inventory', 'box'], ['garage', 'PC storage', 'cpu'], ['up', 'Workshop', 'tool'], ['quests', 'Quests', 'star'], ['hall', 'Hall of fame', 'cup'], ['stats', 'Progress', 'chart']]],
+  ['Market', [['news', 'News', 'news'], ['market', 'Market desk', 'chart'], ['black', 'Black market', 'mask']]],
   ['Money', [['bank', 'Bank', 'bank'], ['contracts', 'Contracts', 'contract'], ['mine', 'Mining room', 'cpu'], ['ai', 'AI Lab', 'brain']]],
   ['App', [['settings', 'Settings', 'gear']]],
 ];
@@ -367,8 +376,8 @@ function moreView() {
   if (!ui.more) {
     return MORE_GROUPS.map(([g, items]) => `<h3 class="sec">${g}</h3><div class="tiles">${items.map(([k, l, i]) => `<button class="tile" data-act="moretab" data-v="${k}">${ico(i)}<span>${l}</span>${(k === 'quests' && G.questsDone()) ? '<em class="dotb"></em>' : ''}</button>`).join('')}</div>`).join('') + `<p class="hint"></p>`;
   }
-  const views = { inv: invView, up: upView, mine: mineView, quests: questsView, hall: hallView, market: marketView, stats: statsView, settings: settingsView, news: newsView, inbox: inboxView, ...SC.views };
-  return `<div class="subhead"><button class="icon-btn" data-act="moretab" data-v="" aria-label="Back to menu">${ico('back')}</button><h2>${esc(MORE_TITLE[ui.more] || '')}</h2></div>` + (views[ui.more] || (() => ''))();
+  const views = { garage: garageView, inv: invView, up: upView, mine: mineView, quests: questsView, hall: hallView, market: marketView, stats: statsView, settings: settingsView, news: newsView, inbox: inboxView, ...SC.views };
+  return `<div class="subhead"><button class="icon-btn" data-act="subback" aria-label="Back">${ico('back')}</button><h2>${esc(MORE_TITLE[ui.more] || '')}</h2></div>` + (views[ui.more] || (() => ''))();
 }
 function invView() {
   const S = G.get();
@@ -392,15 +401,56 @@ function upView() {
   h += `<h3 class="sec">Decor</h3>` + G.DECOR.map(d => card(`<div class="row"><div><h3>${d.name}</h3><p class="muted small">${d.bonus}</p></div>${S.decor[d.id] ? chip('Owned') : `<button class="btn buy" data-act="decor" data-id="${d.id}">${esc(G.fmt0(d.cost))}</button>`}</div>`)).join('');
   return h;
 }
+
+// ---------- PC storage + PC picker ----------
+let pickCtx = null;
+function pcRow(info, j, id, label, extra = '') {
+  const req = j ? `<div class="reqhead"><span>${info.met} of ${info.tot} requirements met</span></div>` : '';
+  const state = !info.stable ? chip('Not stable', 'warn') : info.pending ? chip('Assembly pending', 'warn') : chip('Ready', 'good');
+  return card(`<div class="row"><div><h3>${esc(label)}</h3><p class="muted small">${esc(info.name)}</p></div>${state}</div>
+    <p class="muted small">${info.ram} GB RAM · ${info.sto >= 1000 ? (info.sto / 1000) + ' TB' : info.sto + ' GB'} storage · ${esc(info.os)}${info.score ? ' · score ' + info.score : ''}</p>
+    <div class="row"><small class="muted">Parts ${esc(G.fmt(info.cost))}</small><b>${info.stable ? 'Worth ' + esc(G.fmt(info.val)) : 'No value yet'}</b></div>${req}${extra}`, 'pccard');
+}
+function pcList(j) {
+  const S = G.get(), out = [];
+  if (G.buildUids().length) out.push({ id: 'bench', label: 'On your bench', info: G.pcInfo({ build: S.build, items: [] }, j) });
+  for (const g of S.garage) out.push({ id: String(g.id), label: g.name, info: G.pcInfo(g, j) });
+  return out;
+}
+/** Ask which PC to use: the bench PC or one from storage. */
+function pickPC(title, verb, job, run, opts = {}) {
+  const list = pcList(job);
+  if (!list.length) return G.toast('No PC on the bench or in storage', 'bad');
+  if (list.length === 1 && !opts.always) return run(list[0].id);
+  pickCtx = { run, list };
+  openSheet(title, () => `<p class="muted small">${esc(opts.hint || 'Choose which PC to use.')}</p>` + list.map(p => pcRow(p.info, job, p.id, p.label, `<button class="btn ${job && !p.info.ok ? '' : 'primary'} wide" data-act="pcpick" data-id="${p.id}">${esc(verb)}</button>`)).join(''));
+}
+function runOn(id, fn) { return id === 'bench' ? fn() : G.runStored(+id, fn); }
+
+function scrapChoice(what, hasPC, run) {
+  const cap = G.get().garage.length >= G.garageCap();
+  openSheet(`Remove this ${what}?`, () => `<p class="muted small">${hasPC ? 'Choose what happens to the PC inside.' : 'This older ' + what + ' has no saved parts, so it can only be scrapped.'}</p><div class="slots">
+    ${hasPC ? `<div class="slot on" data-act="scrap" data-v="dismantle" tabindex="0" role="button"><div><b>Dismantle</b><small>Every part goes back to your rack</small></div><span>›</span></div>
+    <div class="slot ${cap ? '' : 'on'}" data-act="scrap" data-v="store" tabindex="0" role="button"><div><b>Store the PC</b><small>${cap ? 'PC storage is full' : 'Keep it whole in PC storage'}</small></div><span>›</span></div>` : ''}
+    <div class="slot on" data-act="scrap" data-v="scrap" tabindex="0" role="button"><div><b>Scrap for good</b><small>The parts are lost</small></div><span>›</span></div></div>`);
+  pickCtx = { run: how => run(how) };
+}
+function garageView() {
+  const S = G.get(), j = G.activeJob(), jb = j && j.kind === 'build' ? j : null;
+  let h = card(`<div class="row"><div><h3>PC storage <small class="muted">${S.garage.length}/${G.garageCap()} PCs</small></h3><p class="muted small">Keep finished PCs here so the bench stays free. Sell them, deliver them to an order, lease them to the AI Lab or put them in the mining room whenever you like. More rack upgrades give more room.</p></div></div>`);
+  if (G.buildUids().length) h += card(`<p class="muted small">Your bench PC can be moved here from Tune &amp; finish, or right now:</p><button class="btn primary wide" data-act="gstore">Store the bench PC</button>`);
+  h += S.garage.length ? S.garage.map(g => { const info = G.pcInfo(g, jb); return pcRow(info, jb, g.id, g.name, `<div class="btns wrap"><button class="btn" data-act="gbench" data-id="${g.id}">To bench</button><button class="btn" data-act="gsell" data-id="${g.id}" ${info.stable ? '' : 'disabled'}>Sell</button>${jb ? `<button class="btn gold" data-act="gdeliver" data-id="${g.id}">Deliver</button>` : ''}<button class="btn danger" data-act="gtake" data-id="${g.id}">Take apart</button></div>`); }).join('') : '<p class="muted">Nothing stored yet.</p>';
+  return h;
+}
 function mineView() {
   const S = G.get(), u = G.UPG.mine, lv = S.up.mine, mood = G.cryptoMood(), tot = G.mineIncome();
   const state = mood > 1.2 ? 'Booming' : mood < 1 ? 'Slumping' : 'Steady';
   let h = card(`<div class="mineHead"><div><span class="ntag">Crypto market</span><h2>${state}</h2><p class="muted small">Coin price factor x${mood.toFixed(2)}. Rigs earn more when it booms and can lose money when power costs more than coins.</p></div><div class="mineStat"><b class="${tot > 0 ? 'good' : ''}">+${esc(G.fmt0(tot))}</b><small class="muted">per minute</small></div></div>`, 'minecard');
   h += card(`<div class="row"><div><h3>Room capacity <small class="muted">${S.miners.length}/${lv} rigs</small></h3><p class="muted small">${u.desc}. ${lv ? '' : 'Buy the room first.'}</p></div><button class="btn buy" data-act="upgrade" data-id="mine" ${lv >= u.max ? 'disabled' : ''}>${lv >= u.max ? 'Maxed' : esc(G.fmt0(u.costs[lv]))}</button></div><div class="mineSlots">${Array.from({ length: u.max }, (_, i) => `<i class="${i < S.miners.length ? 'run' : i < lv ? 'free' : 'lock'}"></i>`).join('')}</div>`);
   h += '<h3 class="sec">Running rigs</h3>';
-  h += S.miners.length ? S.miners.map((m, i) => card(`<div class="row"><div><h3>${esc(m.name)}</h3><p class="muted small">${m.hash} hash · ${m.draw} W</p></div><div class="right"><b class="${G.minerIncome(m) > 0 ? 'good' : 'bad'}">+${esc(G.fmt0(G.minerIncome(m)))}/min</b><button class="btn sm danger" data-act="stopmine" data-id="${i}">Scrap</button></div></div>`)).join('') : '<p class="muted">No rigs yet.</p>';
+  h += S.miners.length ? S.miners.map((m, i) => card(`<div class="row"><div><h3>${esc(m.name)}</h3><p class="muted small">${m.hash} hash · ${m.draw} W</p></div><div class="right"><b class="${G.minerIncome(m) > 0 ? 'good' : 'bad'}">+${esc(G.fmtRate(G.minerIncome(m)))}/min</b><button class="btn sm danger" data-act="stopmine" data-id="${i}">Remove</button></div></div>`)).join('') : '<p class="muted">No rigs yet.</p>';
   const ok = G.get().build && G.get().build.powered !== undefined;
-  h += card(`<h3>Add a rig</h3><p class="muted small">Build a PC on the Bench with a graphics card, then move it here. The PC is used up and earns passive income.</p><button class="btn primary" data-act="mine" ${S.miners.length >= lv ? 'disabled' : ''}>Move bench PC to mining room</button>`);
+  h += card(`<h3>Add a rig</h3><p class="muted small">Pick a PC from your bench or PC storage that has a graphics card. It stays inside the rig and earns passive income.</p><button class="btn primary" data-act="mine" ${S.miners.length >= lv ? 'disabled' : ''}>Add a PC to the mining room</button>`);
   return h;
 }
 function questsView() {
@@ -432,8 +482,8 @@ function inboxView() {
   return ms.map(m => {
     const head = `<div class="mhead"><b>${esc(m.from)}</b><small class="muted">${DAYLBL(m.d)}${m.done ? '' : ' · expires in ' + Math.max(0, m.exp - G.day()) + 'd'}</small></div>`;
     const tag = { want: 'Part request', advice: 'Advice', custom: 'Custom order' }[m.type];
-    if (m.done) return card(`${head}<span class="ntag">${tag}</span><p class="muted small">${esc(m.result ? m.result.text : '')}</p>`, 'msg done');
-    let body = `<span class="ntag">${tag}</span><p>${esc(m.text)}</p>`;
+    if (m.done) return card(`${head}<span class="ntag">${tag}</span><p class="muted small">${esc(curText(m.result ? m.result.text : ''))}</p>`, 'msg done');
+    let body = `<span class="ntag">${tag}</span><p>${esc(curText(m.text))}</p>`;
     if (m.type === 'want') {
       const mine = IB.matching(m);
       body += `<p class="muted small">Market price ${esc(G.fmt0(IB.marketPrice(m)))}. ${mine.length ? `You have ${mine.length} on your rack.` : 'You have none on your rack. Buy one in the Shop first.'}</p>`;
@@ -449,9 +499,25 @@ function inboxView() {
   }).join('');
 }
 function marketView() {
-  const d = G.day(), ev = G.marketEvent(); let h = card(`<h3>This week</h3><p>${ev ? esc(ev.text) : 'Calm market.'}</p>`);
-  h += `<div class="chips">${CATS.filter(c => c.id !== 'os').map(c => `<button class="cat ${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-v="${c.id}">${ico(c.id)}${c.label}</button>`).join('')}</div>`;
-  h += byCat(ui.cat === 'os' ? 'gpu' : ui.cat).map(p => { const hist = []; for (let i = 14; i >= 0; i--) hist.push(G.priceUSD(p.id, Math.max(0, d - i))); const ch = hist[14] - hist[0]; return `<article class="part"><div class="pinfo"><b>${esc(p.name)}</b><small class="muted">${ch >= 0 ? 'Up' : 'Down'} ${esc(G.fmt(Math.abs(ch)))} over 14 days</small></div><div class="pbuy ${ch > 0 ? 'bad' : 'good'}">${spark(hist)}<b>${esc(G.fmt(hist[14]))}</b></div></article>`; }).join('');
+  const S = G.get(), d = G.day(), ev = G.marketEvent();
+  const mk = ui.mk || 'movers', tabs = [['movers', 'Movers'], ['sellrack', 'Sell parts'], ['watch', 'Price watch']];
+  let h = card(`<h3>Trading desk</h3><p>${ev ? esc(ev.text) : 'Calm market.'}</p><div class="btns wrap"><button class="btn" data-act="shopfor" data-v="${esc(ui.cat)}">Open the shop</button><button class="btn" data-act="usedgo">Used deals (${G.usedList().length})</button></div>`);
+  h += `<div class="seg">${tabs.map(([k, l]) => `<button class="${mk === k ? 'on' : ''}" data-act="mktab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const row = (p, hist, extra) => { const ch = hist[hist.length - 1] - hist[0], pc = hist[0] ? ch / hist[0] * 100 : 0; return `<article class="part"><div class="pinfo"><b>${esc(p.name)}</b><small class="${ch > 0 ? 'bad' : 'good'}">${ch >= 0 ? 'Up' : 'Down'} ${Math.abs(pc).toFixed(1)}% in ${hist.length - 1} days</small></div><div class="pbuy">${spark(hist)}<b>${esc(G.fmt(hist[hist.length - 1]))}</b>${extra}</div></article>`; };
+  const hist = (p, n) => { const o = []; for (let i = n; i >= 0; i--) o.push(G.priceUSD(p.id, Math.max(0, d - i))); return o; };
+  if (mk === 'movers') {
+    const all = CATS.filter(c => !['os', 'paste', 'rgb'].includes(c.id)).flatMap(c => byCat(c.id)).filter(p => p.price >= 20 && released(p));
+    const mv = all.map(p => { const o = G.priceUSD(p.id, Math.max(0, d - 7)), n = G.priceUSD(p.id); return { p, pc: o ? (n - o) / o : 0 }; }).sort((x, y) => x.pc - y.pc);
+    const falls = mv.slice(0, 6), rises = mv.slice(-6).reverse();
+    h += `<h3 class="sec">Falling prices <small class="muted">good time to buy</small></h3>` + falls.map(({ p }) => row(p, hist(p, 7), `<button class="btn sm buy" data-act="buy" data-id="${p.id}">Buy</button>`)).join('');
+    h += `<h3 class="sec">Rising prices <small class="muted">good time to sell</small></h3>` + rises.map(({ p }) => { const mine = S.inv.filter(i => i.pid === p.id && !G.isInstalled(i.uid)); return row(p, hist(p, 7), mine.length ? `<button class="btn sm" data-act="sell" data-id="${mine[0].uid}">Sell mine</button>` : ''); }).join('');
+  } else if (mk === 'sellrack') {
+    const mine = S.inv.filter(i => !G.isInstalled(i.uid)).map(i => ({ i, p: BY_ID[i.pid], v: G.sellUSD(i) })).filter(x => x.p).sort((a, b) => b.v - a.v);
+    h += mine.length ? `<p class="muted small">Parts in your rack, with what the market pays today. Condition and faults change the price.</p>` + mine.map(({ i, p, v }) => `<article class="part"><div class="pimg">${art(p.cat)}</div><div class="pinfo"><b>${esc(p.name)}</b><small class="muted">${i.cond}% condition${i.bad ? ' · faulty' : ''}${i.hot ? ' · flagged' : ''}</small><small class="muted">New price ${esc(G.fmt(G.priceUSD(p.id)))}</small></div><div class="pbuy"><b>${esc(G.fmt(v))}</b><button class="btn sm" data-act="sell" data-id="${i.uid}">Sell</button></div></article>`).join('') : card('<p class="muted">Your rack has no loose parts to sell.</p>');
+  } else {
+    h += `<div class="chips">${CATS.filter(c => c.id !== 'os').map(c => `<button class="cat ${ui.cat === c.id ? 'on' : ''}" data-act="cat" data-v="${c.id}">${ico(c.id)}${c.label}</button>`).join('')}</div>`;
+    h += byCat(ui.cat === 'os' ? 'gpu' : ui.cat).filter(p => released(p)).map(p => row(p, hist(p, 14), `<button class="btn sm buy" data-act="buy" data-id="${p.id}">Buy</button>`)).join('');
+  }
   return h;
 }
 function statsView() {
@@ -487,7 +553,7 @@ function pickerSheet(slot) {
       : `<p class="muted">You don't own any ${label.toLowerCase()} parts.</p><button class="btn primary wide" data-act="shopfor" data-v="${slot}">Open the shop</button>`;
     const all = byCat(slot).map(p => ({ p, r: fitReason(v, slot, p) })).sort((x, y) => (!!x.r - !!y.r) || G.priceUSD(x.p.id) - G.priceUSD(y.p.id));
     const q = (ui.qb && ui.qb.slot === slot ? ui.qb.q : '').toLowerCase(); const list = (q ? all.filter(x => x.p.name.toLowerCase().includes(q)) : all).slice(0, 12);
-    h += `<h4>Buy new</h4><input class="fld" id="qbq" placeholder="Search ${esc(label.toLowerCase())}" value="${esc(q)}" data-slot="${slot}">`;
+    h += `<h4>Buy new</h4><input class="fld" id="qbq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search ${esc(label.toLowerCase())}" value="${esc(q)}" data-slot="${slot}">`;
     h += list.length ? list.map(({ p, r }) => `<article class="part"><div class="pimg">${art(slot)}</div><div class="pinfo"><b>${esc(p.name)}</b><small>${esc(spec(p))}</small>${r ? `<small class="bad">${esc(r)}</small>` : '<small class="good">Fits your build</small>'}</div><div class="pbuy"><b>${esc(G.fmt(G.priceUSD(p.id)))}</b>${r ? `<button class="btn sm" data-act="buy" data-id="${p.id}">Buy</button>` : `<button class="btn primary sm" data-act="buyinst" data-slot="${slot}" data-id="${p.id}">Buy &amp; fit</button>`}</div></article>`).join('') : '<p class="muted small">Nothing matches.</p>';
     h += `<button class="btn wide" data-act="shopfor" data-v="${slot}">Open full shop</button>`;
     return h;
@@ -616,10 +682,9 @@ function tuneSheet() {
 function finishSheet() {
   openSheet('Tune & finish', () => { const b = G.get().build; return `<div class="slots">
     <div class="slot on" data-act="tune" tabindex="0" role="button"><div><b>Overclock</b><small>CPU and GPU offsets, stress test</small></div><span>›</span></div>
-    <div class="slot on" data-act="paste" tabindex="0" role="button"><div><b>${G.asmOf(b).paste ? 'Re-apply thermal paste' : 'Apply thermal paste'}</b><small>Uses a tube from your rack if you own one · now ${Math.round(b.pasteQ * 100)}%</small></div><span>›</span></div>
-    <div class="slot on" data-act="cables" tabindex="0" role="button"><div><b>Cable management</b><small>Mini-game · airflow bonus · now ${Math.round(b.tidy * 100)}%</small></div><span>›</span></div>
     <div class="slot on" data-act="rgbpick" tabindex="0" role="button"><div><b>Lighting colour</b><small>Needs RGB fans or a lighting kit</small></div><span>›</span></div>
     <div class="slot on" data-act="sellpc" tabindex="0" role="button"><div><b>Sell this PC</b><small>Needs a stable benchmark</small></div><span>›</span></div>
+    <div class="slot on" data-act="gstore" tabindex="0" role="button"><div><b>Store this PC</b><small>Keep it in PC storage to sell or deliver later</small></div><span>›</span></div>
     <div class="slot on" data-act="mine" tabindex="0" role="button"><div><b>Move to mining room</b><small>Passive income, needs a graphics card</small></div><span>›</span></div>
     <div class="slot on" data-act="teardown" tabindex="0" role="button"><div><b>Take everything apart</b><small>Parts return to your rack</small></div><span>›</span></div></div>`; });
 }
@@ -674,7 +739,7 @@ function howto() {
 
 // ---------- events ----------
 const settingFlip = { sound: 1, music: 1, haptics: 1, reduceMotion: 1, intro: 1, confirm: 1, hints: 1 };
-const SC = initScreens({ art, card, chip, bar, esc, ico, openSheet, ask, closeSheet, render });
+const SC = initScreens({ curText, art, card, chip, bar, esc, ico, openSheet, ask, closeSheet, render, pickPC, scrapChoice, runOn });
 const acts = {
   ...SC.acts, bios_: SC.biosSheet, biossheet: () => SC.biosSheet(),
   close: () => closeSheet(), yes: () => { const f = pendingYes; closeSheet(); if (f) f(); },
@@ -705,12 +770,21 @@ const acts = {
   reqtog: () => { ui.reqHide = !ui.reqHide; render(); },
   power: () => { if (G.asmPending().length) { G.sfx('err'); asmSheet(); return; } runBoot(); }, 'bench-run': () => runBench(), tune: () => tuneSheet(), finish: () => finishSheet(), paste: () => pasteFlow(), cables: () => cablesFlow(), rgbpick: () => rgbSheet(),
   rgbset: e => { G.setRgb(e.v); paintSheet(); },
-  sellpc: () => { const v = G.view(), bm = benchmark(v, G.benchExtra()); if (!bm.ok || bm.outcome !== 'stable') return G.toast('Make the PC boot and pass a benchmark first', 'bad'); ask('Sell this PC?', `Estimated offer: ${G.fmt(G.pcValue(v, bm))}. All its parts go with it.`, () => G.sellBuild(), 'Sell'); },
-  mine: () => ask('Move to mining room?', 'The finished PC is consumed and starts earning passive income.', () => G.startMining(), 'Move it'),
-  stopmine: e => ask('Scrap this rig?', 'You will not get the parts back.', () => G.stopMining(+e.id), 'Scrap'),
-  halls: () => { if (lastBench) { const v = lastBench.v, n = `${(v.cpu.name.split(' ').slice(-1)[0])} + ${v.gpu ? v.gpu.name.replace(/^(NVIDIA GeForce |AMD Radeon |Intel )/, '') : 'iGPU'}`; G.addHall(n, lastBench.res.score, v); G.toast('Saved to the Hall of Fame', 'good'); closeSheet(); } },
+  sellpc: () => pickPC('Sell a PC', 'Sell', null, id => { const pc = id === 'bench' ? { build: G.get().build, items: [] } : G.get().garage.find(g => String(g.id) === id); if (!pc) return; const info = G.pcInfo(pc, null); if (!info.stable) return G.toast('Make the PC boot and pass a benchmark first', 'bad'); ask('Sell this PC?', `Estimated offer: ${G.fmt(info.val)}. All its parts go with it.`, () => runOn(id, () => G.sellBuild()), 'Sell'); }),
+  mine: () => pickPC('Mining room', 'Move here', null, id => ask('Move to mining room?', 'The PC stays inside the rig and earns passive income. You can take it back out later.', () => runOn(id, () => G.startMining()), 'Move it'), { always: true, hint: 'Pick the PC to put to work. It needs a graphics card and a stable benchmark.' }),
+  stopmine: e => { const m = G.get().miners[+e.id]; if (!m) return; scrapChoice('rig', !!m.pc, how => G.stopMining(+e.id, how)); },
+  subback: () => { if (!back()) go({ tab: 'more', more: null }); },
+  mktab: e => { ui.mk = e.v; render(); },
+  usedgo: () => go({ tab: 'shop', shop: 'used' }),
+  scrap: e => { const c = pickCtx; closeSheet(); if (c) c.run(e.v); },
+  pcpick: e => { const c = pickCtx; if (!c) return; closeSheet(); const id = e.id; c.run(id); },
+  gstore: () => { closeSheet(); G.storePC(); },
+  gbench: e => G.unstorePC(+e.id) && go('bench'),
+  gsell: e => { const g = G.get().garage.find(x => x.id === +e.id); if (!g) return; const info = G.pcInfo(g, null); ask('Sell this PC?', `Estimated offer: ${G.fmt(info.val)}. All its parts go with it.`, () => G.runStored(g.id, () => G.sellBuild()), 'Sell'); },
+  gdeliver: e => { if (G.runStored(+e.id, () => G.deliverBuild())) ui.tab = 'orders'; },
+  gtake: e => ask('Take this PC apart?', 'Every part goes back to your rack.', () => G.dismantleStored(+e.id), 'Take apart'),
   teardown: () => { const f = () => G.teardown(); if (G.get().settings.confirm) ask('Take it apart?', 'Parts stay in your rack.', f, 'Take apart'); else f(); },
-  deliver: () => { if (G.deliverBuild()) ui.bench = 'build'; },
+  deliver: () => { const j = G.activeJob(); if (!j || j.kind !== 'build') return; pickPC('Deliver which PC?', `Deliver to ${j.client}`, j, id => { if (runOn(id, () => G.deliverBuild())) ui.bench = 'build'; }, { always: !!G.get().garage.length, hint: `Order: ${j.title}. Requirements and price are checked for each PC.` }); },
   tool: e => G.useTool(e.id), advance: () => { G.askAdvance(); render(); },
   rpower: () => runRepairBoot(), rreturn: () => { const r = G.returnRepair(); if (r) { ui.bench = 'build'; openSheet('Customer is happy', () => `<div class="result good"><h3>${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</h3><p>Customer paid ${esc(G.fmt(r.pay))}.</p></div><button class="btn primary wide" data-act="close">Nice</button>`); } },
   fix: e => { const a = G.REPAIR_ACTIONS.find(x => x.id === e.id); if (a.cat) repairPick(e.id); else doFix(e.id); },
@@ -727,7 +801,7 @@ const acts = {
   reset: () => ask('Erase all progress?', 'Your money, parts, orders and upgrades will be deleted. Settings are kept.', () => { G.reset(); G.toast('Fresh start'); }, 'Erase'),
 };
 const lastTap = new Map();
-const ONCE = new Set(['coaccept', 'codeliver', 'codrop', 'buy', 'buyinst', 'buyused', 'bmbuy', 'sell', 'fence', 'sellinst', 'install', 'usepart', 'accept', 'deliver', 'daily', 'quest', 'conclaim', 'loan', 'repay', 'cardapply', 'cardpay', 'upgrade', 'hire', 'decor', 'ibtake', 'iboffer', 'ibno', 'ibrec', 'ibcustom', 'asm', 'rreturn', 'advance', 'launder', 'nodestart', 'nodestop', 'bmjob', 'amtok', 'testused', 'sellpc', 'mine', 'yes', 'doimport', 'driver']);
+const ONCE = new Set(['coaccept', 'codeliver', 'codrop', 'buy', 'buyinst', 'buyused', 'bmbuy', 'sell', 'fence', 'sellinst', 'install', 'usepart', 'accept', 'deliver', 'daily', 'quest', 'conclaim', 'loan', 'repay', 'cardapply', 'cardpay', 'upgrade', 'hire', 'decor', 'ibtake', 'iboffer', 'ibno', 'ibrec', 'ibcustom', 'asm', 'rreturn', 'advance', 'launder', 'nodestart', 'nodestop', 'bmjob', 'amtok', 'testused', 'sellpc', 'mine', 'pcpick', 'gstore', 'gbench', 'gsell', 'gdeliver', 'gtake', 'scrap', 'yes', 'doimport', 'driver']);
 document.addEventListener('contextmenu', e => { if (!(e.target.closest && e.target.closest('input,textarea'))) e.preventDefault(); });
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act],[data-slot]'); if (!t) return;
@@ -744,7 +818,11 @@ document.addEventListener('click', e => {
   }
   if (t.dataset.slot && t.closest('.rig')) { if (t.closest('[data-repair]')) repairPartSheet(t.dataset.slot); else partSheet(t.dataset.slot); }
 });
-document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.slot')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') back(); });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.slot')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') back();
+  if (e.key === 'Enter' && e.target.matches && e.target.matches('#q, #qbq')) {
+    e.preventDefault(); const t = e.target;
+    if (t.id === 'qbq') { ui.qb = { slot: t.dataset.slot, q: t.value }; t.blur(); paintSheet(); } else { ui.q = t.value; document.getElementById('plist').innerHTML = shopList(); t.blur(); }
+  } });
 document.addEventListener('focusin', e => { const t = e.target; if (t && t.id === 'q' && t.value) { t.value = ''; ui.q = ''; const l = document.getElementById('plist'); if (l) l.innerHTML = shopList(); } });
 document.addEventListener('input', e => {
   const t = e.target;

@@ -196,9 +196,9 @@ export function startNode() {
   const s = X(); if (s.ai.nodes.length >= nodeCap()) return G.fail('No free rack space. Reach a higher level.');
   const v = G.view(), bm = benchmark(v, G.benchExtra()); if (!bm.ok || bm.outcome !== 'stable' || !v.gpu) return G.fail('You need a stable PC with a graphics card');
   const t = tokensPerSec(v, MODELS[1]); if (t.mode !== 'GPU') return G.fail('The 7B model must fit in graphics memory');
-  s.ai.nodes.push({ name: `${v.gpu.name.replace(/^(NVIDIA GeForce |AMD Radeon |Intel )/, '')} node`, tps: t.tps, draw: bm.draw }); G.consumeBuild(); G.sfx('level'); G.toast('Rig is now leasing AI compute', 'good'); G.save(); return true;
+  s.ai.nodes.push({ name: `${v.gpu.name.replace(/^(NVIDIA GeForce |AMD Radeon |Intel )/, '')} node`, tps: t.tps, draw: bm.draw, pc: G.detachBuild() }); G.sfx('level'); G.toast('Rig is now leasing AI compute', 'good'); G.save(); return true;
 }
-export function stopNode(i) { S().ai.nodes.splice(i, 1); G.save(); }
+export function stopNode(i, how = 'scrap') { const s = X(), n = s.ai.nodes[i]; if (!n) return; if (n.pc && how === 'dismantle') G.dismantlePC(n.pc); else if (n.pc && how === 'store') { if (G.get().garage.length >= G.garageCap()) return G.fail('Your PC storage is full'); G.get().garage.push({ id: G.get().uidN++, name: n.name, ...n.pc, at: G.day() }); } s.ai.nodes.splice(i, 1); G.save(); return true; }
 /** "Smith", the in-game advisor. Rule based, runs on the device. */
 export function advise(kind, budget = 800) {
   const v = G.view(), out = [];

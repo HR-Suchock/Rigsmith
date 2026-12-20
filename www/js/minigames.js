@@ -1,5 +1,5 @@
 // Hands-on hardware mini-games. Each resolves with a quality 0..1, or -1 if the player backed out.
-import { play } from './audio.js';
+import { play, loopOn, loopMove, loopOff } from './audio.js';
 let active = null;
 export const miniOpen = () => !!active;
 export function cancelMini() { if (active) { const a = active; active = null; a.root.remove(); a.res(-1); return true; } return false; }
@@ -176,18 +176,18 @@ export const playDust = (startDust = 1) => open('Clean the dust', 'Pick a tool, 
     for (const p of puffs) { p.r += 0.9; p.a -= 0.05; } while (puffs.length && puffs[0].a <= 0) puffs.shift();
     for (const p of flecks) { p.x += p.vx; p.y += p.vy; p.a -= 0.025; } while (flecks.length && flecks[0].a <= 0) flecks.shift();
     scene(); const c = 1 - clamp(total() / s0, 0, 1); root.querySelector('#dp').style.width = Math.round(c * 100) + '%';
-    if (c >= 0.95 && api.alive()) { api.say('Spotless.'); play('success'); play('fanspin'); api.finish(1); return; }
-    if (api.alive()) raf = requestAnimationFrame(step);
+    if (c >= 0.95 && api.alive()) { loopOff(); api.say('Spotless.'); play('success'); play('fanspin'); api.finish(1); return; }
+    if (api.alive()) raf = requestAnimationFrame(step); else loopOff();
   };
   const apply = e => {
     const r = cv.getBoundingClientRect(); mx = (e.clientX - r.left) * 300 / r.width; my = (e.clientY - r.top) * 240 / r.height; const T = TOOLS[tool];
     if (tool === 'vac') puffs.push({ x: mx + (Math.random() - 0.5) * 50, y: my + (Math.random() - 0.5) * 50, r: 14, a: 0.12 }); else puffs.push({ x: mx, y: my, r: 6, a: 0.3 });
     for (let k = 0; k < 4; k++) flecks.push({ x: mx, y: my, vx: (tool === 'vac' ? -1 : 1) * (Math.random() * 3 - 1), vy: Math.random() * 3 - 1.5, a: 0.8 });
     d.globalCompositeOperation = 'destination-out'; const gr = d.createRadialGradient(mx, my, 3, mx, my, T.r); gr.addColorStop(0, `rgba(0,0,0,${T.str})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = gr; d.beginPath(); d.arc(mx, my, T.r, 0, 7); d.fill(); d.globalCompositeOperation = 'source-over';
-    const now = performance.now(); if (now - lastSnd > T.gap) { lastSnd = now; play(T.snd); }
+    const now = performance.now(), dx = mx - (apply.px ?? mx), dy = my - (apply.py ?? my); apply.px = mx; apply.py = my; loopMove(Math.min(1, Math.hypot(dx, dy) / 14)); if (tool === 'air' && now - lastSnd > 700) { lastSnd = now; play('airburst'); }
   };
-  cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); apply(e); }); cv.addEventListener('pointermove', e => down && apply(e));
-  const up = () => { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); apply.px = undefined; loopOn(tool); apply(e); }); cv.addEventListener('pointermove', e => down && apply(e));
+  const up = () => { down = false; loopOff(); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   raf = requestAnimationFrame(step); api.say(TOOLS.air.hint);
 });
 
@@ -216,18 +216,20 @@ export const playRam = (what = 'memory stick') => open('Seat the ' + what, 'Pres
 });
 
 // ---------------------------------------------------------------- CMOS battery
-export const playCmos = () => open('Swap the CMOS battery', 'Tap the clip to pop the old coin cell out, then drop the new one in with the plus side up.', '<svg viewBox="0 0 300 180" class="msvg" id="cb"></svg>', (root, api) => {
-  const svg = root.querySelector('#cb'); let st = 0, plus = true, wrong = 0;
+export const playCmos = () => open('Swap the CMOS battery', 'Two taps: release the clip, then fit the new cell. The plus side is already facing up.', '<div class="cmosbox"><svg viewBox="0 0 300 150" class="msvg" id="cb"></svg><button class="btn primary wide big" id="cbtn">Release the clip</button></div>', (root, api) => {
+  const svg = root.querySelector('#cb'), btn = root.querySelector('#cbtn'); let st = 0;
   const draw = () => {
-    svg.innerHTML = `<rect x="6" y="6" width="288" height="168" rx="14" fill="#10161d" stroke="#2a323d"/><rect x="60" y="30" width="180" height="120" rx="8" fill="#1d5a3a" stroke="#2f6a49"/><circle cx="150" cy="90" r="34" fill="#0d1117" stroke="#46515f" stroke-width="3"/>
-    ${st === 0 ? `<circle cx="150" cy="90" r="28" fill="#c9d1d9" stroke="#8a96a3"/><text x="150" y="95" text-anchor="middle" font-size="12" fill="#3b4450">CR2032 +</text><rect x="222" y="82" width="26" height="16" rx="3" fill="#ffb020" data-clip class="pulsock" style="cursor:pointer"/><text x="235" y="110" text-anchor="middle" font-size="8" fill="#ffb020">CLIP</text>` : ''}
-    ${st === 1 ? `<g data-coin style="cursor:pointer"><circle cx="150" cy="150" r="22" fill="#c9d1d9" stroke="#8a96a3"/><text x="150" y="154" text-anchor="middle" font-size="11" fill="#3b4450">${plus ? '+' : '–'}</text></g><text x="150" y="170" text-anchor="middle" font-size="8" fill="#7d8b9a">Tap the coin to flip it, drag it up to insert</text><rect x="120" y="56" width="60" height="22" rx="4" fill="none" stroke="#ffb020" class="pulsock" data-slot style="cursor:pointer"/><text x="150" y="70" text-anchor="middle" font-size="9" fill="#ffb020">INSERT</text>` : ''}
-    ${st === 2 ? `<circle cx="150" cy="90" r="28" fill="#c9d1d9" stroke="#8a96a3"/><text x="150" y="95" text-anchor="middle" font-size="12" fill="#3b4450">CR2032 +</text>` : ''}`;
-    const clip = svg.querySelector('[data-clip]'); if (clip) clip.addEventListener('pointerdown', () => { st = 1; play('snap'); api.say('Old cell out. Insert the new one with + facing up.'); draw(); });
-    const coin = svg.querySelector('[data-coin]'); if (coin) coin.addEventListener('pointerdown', () => { plus = !plus; play('tick'); draw(); });
-    const slot = svg.querySelector('[data-slot]'); if (slot) slot.addEventListener('pointerdown', () => { if (!plus) { wrong++; play('err'); api.say('Wrong way round. Flip the coin so + faces up.'); return; } st = 2; play('seat'); api.say('Battery fitted. Clock and settings reset.'); draw(); setTimeout(() => { play('success'); api.finish(1 - 0.2 * wrong); }, 500); });
+    svg.innerHTML = `<rect x="6" y="6" width="288" height="138" rx="14" fill="#10161d" stroke="#2a323d"/><rect x="50" y="20" width="200" height="110" rx="8" fill="#1d5a3a" stroke="#2f6a49"/><circle cx="150" cy="75" r="40" fill="#0c1116" stroke="#3a4552" stroke-width="3"/>
+    <rect x="${st === 0 ? 214 : 226}" y="62" width="30" height="26" rx="4" fill="#9aa6b2"/>
+    ${st === 0 ? '<circle cx="150" cy="75" r="30" fill="#c9d1d9" stroke="#8a96a3"/><text x="150" y="80" text-anchor="middle" font-size="13" fill="#3b4450">old +</text>' : ''}
+    ${st === 1 ? '<circle cx="150" cy="75" r="30" fill="none" stroke="#2a323d" stroke-dasharray="4 4"/><text x="150" y="80" text-anchor="middle" font-size="11" fill="#7d8b9a">empty</text>' : ''}
+    ${st === 2 ? '<circle cx="150" cy="75" r="30" fill="#e6edf3" stroke="#8a96a3"/><text x="150" y="80" text-anchor="middle" font-size="13" fill="#2b6a3d">new +</text>' : ''}`;
   };
-  plus = false; draw();
+  btn.addEventListener('click', () => {
+    if (st === 0) { st = 1; play('snap'); btn.textContent = 'Fit the new cell'; api.say('Old cell out. Now fit the new one.'); draw(); }
+    else if (st === 1) { st = 2; play('seat'); btn.disabled = true; btn.textContent = 'Done'; api.say('Battery fitted. Clock and settings reset.'); draw(); setTimeout(() => { play('success'); api.finish(1); }, 500); }
+  });
+  draw();
 });
 
 // ---------------------------------------------------------------- BIOS flash

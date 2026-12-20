@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS = { cur: 'USD', sound: true, music: true, master: 
 const fresh = () => ({
   v: 2, money: 1200, xp: 0, rep: 20, day0: Date.now(), lastSeen: Date.now(), uidN: 1,
   inv: [], build: newBuild(), jobs: [], activeId: null, jobN: 1,
-  up: { bench: 0, tool: 0, rack: 0, mine: 0 }, techs: [0, 0, 0], decor: {}, miners: [],
+  up: { bench: 0, tool: 0, rack: 0, mine: 0 }, techs: [0, 0, 0], decor: {}, miners: [], garage: [],
   ach: {}, quests: { date: '', list: [] }, used: { sold: {}, tested: {} }, hall: [],
   stats: { built: 0, repaired: 0, earned: 0, spent: 0, best: 0, sold: 0, crashes: 0, burned: 0, bought: 0, boots: 0, pcsSold: 0, stars3: 0, vip: 0 },
   daily: { last: '', streak: 0 }, settings: { ...DEFAULT_SETTINGS },
@@ -30,7 +30,7 @@ export function load() {
   S.build = { ...newBuild(), ...S.build }; S.build.look = { ...newBuild().look, ...(S.build.look || {}) };
   S.settings = { ...DEFAULT_SETTINGS, ...S.settings }; S.feed = { ...f.feed, ...S.feed };
   S.up = { ...f.up, ...S.up }; S.stats = { ...f.stats, ...S.stats }; S.used = { ...f.used, ...S.used }; S.quests = { ...f.quests, ...S.quests };
-  S.decor = S.decor || {}; S.miners = S.miners || []; S.hall = S.hall || []; if (typeof S.rep !== 'number') S.rep = 20;
+  S.decor = S.decor || {}; S.miners = S.miners || []; S.garage = S.garage || []; S.hall = S.hall || []; if (typeof S.rep !== 'number') S.rep = 20;
   S.v = 2; seedMarket(); return S;
 }
 export const get = () => S;
@@ -162,11 +162,13 @@ export function install(slot, uid, force = false) {
   const pend = force ? [] : asmPending();
   if (slot !== 'case' && slot !== 'mobo' && pend.some(x => x.id === 'screws')) { toast('Screw the board in first', 'bad'); sfx('err'); return false; }
   if (slot === 'cooler' && pend.some(x => x.id === 'paste')) { toast('Apply thermal paste before the cooler', 'bad'); sfx('err'); return false; }
+  const wasCables = !!(asmOf(b).cables && b.psu), replaced = !MULTI.includes(slot) && !!b[slot];
   b.powered = false; resetAsm(slot);
   if (MULTI.includes(slot)) b[key(slot)].push(uid); else b[slot] = uid;
   if (slot === 'cpu') b.pasteQ = 0.85;
   const ej = pruneBuild();
   sfx('clack'); save();
+  if (!force && hooks.installed) hooks.installed(slot, { wasCables, replaced });
   if (ej.length) toast(`${ej.length} part(s) no longer fit and were removed`, 'warn');
   return true;
 }
@@ -238,6 +240,54 @@ export function sellBuild() {
   earn(val, 20 + Math.round(bm.score / 150)); S.stats.pcsSold++; questEvent('sellpc', 1); addRep(1);
   toast(`Sold your PC for ${fmt(val)}`, 'good'); sfx('cash'); check(); save(); return val;
 }
+
+// ---------- PC storage (garage): finished PCs kept off the bench ----------
+export const fmtRate = n => {
+  if (Math.abs(n) >= 10) return fmt0(n);
+  if (S.settings.cur === 'BDT') { const t = n * S.feed.fx; return '৳' + (Math.abs(t) >= 100 ? Math.round(t) : t.toFixed(1)).toLocaleString('en-US'); }
+  return '$' + n.toFixed(2);
+};
+const cloneB = b => JSON.parse(JSON.stringify(b));
+/** Take everything on the bench off it, keeping the parts together. */
+export function detachBuild() {
+  const ids = new Set(buildUids()), items = S.inv.filter(i => ids.has(i.uid)), look = S.build.look;
+  const pc = { build: cloneB(S.build), items: items.map(i => ({ ...i })) };
+  S.inv = S.inv.filter(i => !ids.has(i.uid)); S.build = newBuild(); S.build.look = look; return pc;
+}
+export function pcName(v) { const c = v.cpu ? v.cpu.name.replace(/^(AMD |Intel )/, '').replace(/ Processor$/, '') : 'No CPU', g = v.gpu ? v.gpu.name.replace(/^(NVIDIA GeForce |AMD Radeon |Intel )/, '') : 'no GPU'; return `${c} + ${g}`; }
+export function storePC() {
+  if (!buildUids().length) return fail('The bench is empty');
+  if (S.garage.length >= garageCap()) return fail('Your PC storage is full. Upgrade the rack or sell a PC.');
+  const v = view(), name = pcName(v), pc = detachBuild(); S.garage.push({ id: S.uidN++, name, ...pc, at: day() });
+  toast('PC moved to storage', 'good'); sfx('clack'); save(); return true;
+}
+export const garageCap = () => 4 + S.up.rack * 2;
+export function unstorePC(id) {
+  const e = S.garage.find(g => g.id === id); if (!e) return false;
+  if (buildUids().length) return fail('Clear the bench first');
+  S.inv.push(...e.items); const look = S.build.look; S.build = e.build; S.build.look = look; S.garage = S.garage.filter(g => g !== e); toast('PC is back on the bench', 'good'); save(); return true;
+}
+export function dismantlePC(pc) { S.inv.push(...pc.items); }
+export function dismantleStored(id) { const e = S.garage.find(g => g.id === id); if (!e) return false; dismantlePC(e); S.garage = S.garage.filter(g => g !== e); toast('Parts are back in your rack', 'good'); save(); return true; }
+function swapIn(pc) { const saved = S.build; S.inv.push(...pc.items); S.build = pc.build; return saved; }
+/** Look at a stored PC (read only): runs fn with it temporarily on the bench. */
+export function peekStored(pc, fn) { const saved = S.build, n = S.inv.length; S.inv.push(...pc.items); S.build = pc.build; try { return fn(); } finally { S.build = saved; S.inv.length = n; } }
+/** Run an action (deliver, sell, lease...) on a stored PC. If it uses the PC up, the entry is removed. */
+export function runStored(id, fn) {
+  const e = S.garage.find(g => g.id === id); if (!e) return false;
+  const saved = swapIn(e); let r;
+  try { r = fn(); } finally {
+    const used = buildUids().length === 0 || S.build === saved;
+    if (used) S.garage = S.garage.filter(g => g !== e);
+    else { const ids = new Set(buildUids()); e.items = S.inv.filter(i => ids.has(i.uid)); e.build = S.build; S.inv = S.inv.filter(i => !ids.has(i.uid)); }
+    S.build = saved;
+  }
+  save(); return r;
+}
+export function pcInfo(pc, j) {
+  return peekStored(pc, () => { const v = view(), bm = benchmark(v, benchExtra()), stable = bm.ok && bm.outcome === 'stable', val = stable ? pcValue(v, bm) : 0; const req = j ? checkReq(j, v, bm) : null; const ram = totalRam(v), sto = totalStorage(v);
+    return { name: pcName(v), stable, val, score: Math.round(bm.score || 0), ram, sto, os: v.os ? v.os.name : 'No OS', pending: asmPending().length, met: req ? req.rows.filter(r => r[1]).length : 0, tot: req ? req.rows.length : 0, ok: !!(req && req.ok && !asmPending().length), cost: buildCost(v) }; });
+}
 export const MINE_COSTS = [2500, 7000, 16000, 35000];
 export const cryptoMood = (d = day()) => 0.8 + (hash('btc', Math.floor(d / 4)) % 1000) / 1000 * 0.8;
 export const minerIncome = m => Math.max(0, m.hash * 0.035 * cryptoMood() - m.draw * 0.0035);
@@ -245,10 +295,9 @@ export function startMining() {
   if (S.miners.length >= S.up.mine) return fail('Your mining room is full. Upgrade it first.');
   const v = view(), bm = benchmark(v, benchExtra());
   if (!bm.ok || bm.outcome !== 'stable' || !v.gpu) return fail('You need a stable PC with a graphics card');
-  S.miners.push({ name: `${v.cpu.name.split(' ').slice(-1)[0]} + ${v.gpu.name.replace(/^(NVIDIA GeForce |AMD Radeon |Intel )/, '')}`, hash: Math.round(bm.gpuPerf), draw: bm.draw });
-  consumeBuild(); sfx('level'); toast('Rig moved to the mining room', 'good'); save(); return true;
+  S.miners.push({ name: `${v.cpu.name.split(' ').slice(-1)[0]} + ${v.gpu.name.replace(/^(NVIDIA GeForce |AMD Radeon |Intel )/, '')}`, hash: Math.round(bm.gpuPerf), draw: bm.draw, pc: detachBuild() }); sfx('level'); toast('Rig moved to the mining room', 'good'); save(); return true;
 }
-export function stopMining(i) { S.miners.splice(i, 1); save(); }
+export function stopMining(i, how = 'scrap') { const m = S.miners[i]; if (!m) return; if (m.pc && how === 'dismantle') dismantlePC(m.pc); else if (m.pc && how === 'store') { if (S.garage.length >= garageCap()) return fail('Your PC storage is full'); S.garage.push({ id: S.uidN++, name: m.name, ...m.pc, at: day() }); } S.miners.splice(i, 1); save(); return true; }
 
 // ---------- jobs ----------
 const FIRST = ['Amir', 'Nadia', 'Rafi', 'Tania', 'Imran', 'Sadia', 'Kabir', 'Mim', 'Arif', 'Lina', 'Sam', 'Priya', 'Jon', 'Mina', 'Omar', 'Ruby', 'Zayn', 'Elsa', 'Tariq', 'Hana', 'Noor', 'Dev', 'Lucas', 'Aiko'];
@@ -568,7 +617,7 @@ export const ACH = [
 export function check() { for (const a of ACH) if (!S.ach[a.id] && a.test(S)) { S.ach[a.id] = Date.now(); toast('Achievement: ' + a.name, 'good'); } }
 
 // ---------- ui plumbing (set by ui.js) ----------
-export const hooks = { toast: () => {}, sfx: () => {}, charge: null, prefer: null, cashback: null, extraIncome: null };
+export const hooks = { installed: null, toast: () => {}, sfx: () => {}, charge: null, prefer: null, cashback: null, extraIncome: null };
 export function toast(m, k) { hooks.toast(m, k); }
 export function sfx(n) { hooks.sfx(n); }
 function fail(m) { toast(m, 'bad'); sfx('err'); return false; }
