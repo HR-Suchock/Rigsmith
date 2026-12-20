@@ -17,7 +17,8 @@ permissions:
   contents: read
 
 jobs:
-  apk:
+  build:
+    name: Build APK and AAB
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
