@@ -48,7 +48,7 @@ export const playCables = () => open('Connect the cables', 'Drag each coloured p
   <rect x="204" y="196" width="80" height="80" rx="6" fill="#161b22" stroke="#2a323d"/><text x="244" y="208" text-anchor="middle" font-size="8" fill="#7d8b9a">DRIVE TRAY</text>
   <rect x="10" y="288" width="280" height="46" rx="10" fill="#161b22" stroke="#2a323d"/><text x="150" y="304" text-anchor="middle" font-size="9" fill="#7d8b9a">POWER SUPPLY CABLES</text>`;
   let wrong = 0, done = 0; const cableLayer = document.createElementNS(NS, 'g'), plugLayer = document.createElementNS(NS, 'g'); svg.append(cableLayer, plugLayer);
-  const sockets = CABLES.map(c => { const g = document.createElementNS(NS, 'g'); g.innerHTML = plugShape(c, c.sock[0], c.sock[1], true) + `<rect x="${c.sock[0] - 3}" y="${c.sock[1] - 3}" width="${c.w + 6}" height="${c.h + 6}" rx="4" fill="none" stroke="#ffb020" stroke-width="1.5" class="pulsock"/>`; svg.insertBefore(g, cableLayer); return g; });
+  const sockets = CABLES.map(c => { const g = document.createElementNS(NS, 'g'); g.innerHTML = plugShape(c, c.sock[0], c.sock[1], true) + `<rect x="${c.sock[0] - 3}" y="${c.sock[1] - 3}" width="${c.w + 6}" height="${c.h + 6}" rx="4" fill="none" stroke="#22d3ee" stroke-width="1.5" class="pulsock"/>`; svg.insertBefore(g, cableLayer); return g; });
   const starts = CABLES.map((c, i) => [34 + i * 68, 300]);
   CABLES.forEach((c, i) => {
     const path = document.createElementNS(NS, 'path'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', c.color); path.setAttribute('stroke-width', 6); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('opacity', '.95'); const tube = path.cloneNode(); tube.setAttribute('stroke', '#0d1117'); tube.setAttribute('stroke-width', 9); tube.setAttribute('opacity', '1'); cableLayer.appendChild(tube); cableLayer.appendChild(path); path._tube = tube;
@@ -122,12 +122,12 @@ export const playScrews = () => open('Mount it down', 'Tighten the screws in num
   let next = 0, score = 0, wrong = 0; const tally = [];
   pos.forEach(([x, y], i) => {
     const gr = document.createElementNS(NS, 'g'); gr.style.cursor = 'pointer';
-    gr.innerHTML = `<circle cx="${x}" cy="${y}" r="26" fill="none" stroke="#2a323d" stroke-width="5"/><path id="a${i}" d="" fill="none" stroke="#ffb020" stroke-width="5" stroke-linecap="round"/><path d="M${x + 0.1} ${y - 20.5}A20.5 20.5 0 0 1 ${x + 14} ${y - 15}" stroke="#3ddc97" stroke-width="5" fill="none" opacity="0"/>
+    gr.innerHTML = `<circle cx="${x}" cy="${y}" r="26" fill="none" stroke="#2a323d" stroke-width="5"/><path id="a${i}" d="" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linecap="round"/><path d="M${x + 0.1} ${y - 20.5}A20.5 20.5 0 0 1 ${x + 14} ${y - 15}" stroke="#3ddc97" stroke-width="5" fill="none" opacity="0"/>
       <g id="h${i}" transform="rotate(0 ${x} ${y})"><circle cx="${x}" cy="${y}" r="15" fill="#8a96a3" stroke="#cdd6df" stroke-width="2"/><path d="M${x - 9} ${y}h18M${x} ${y - 9}v18" stroke="#2b323c" stroke-width="3"/></g><text x="${x}" y="${y + 44}" text-anchor="middle" font-size="12" fill="#cdd6df">${i + 1}</text>`;
     svg.appendChild(gr);
     const arc = gr.querySelector('#a' + i), head = gr.querySelector('#h' + i); let p = 0, hold = false, t0 = 0, raf, locked = false;
     const arcPath = v => { const a = -Math.PI / 2 + v * Math.PI * 2 * 0.999, ex = x + 26 * Math.cos(a), ey = y + 26 * Math.sin(a); return v < 0.01 ? '' : `M${x} ${y - 26}A26 26 0 ${v > 0.5 ? 1 : 0} 1 ${ex} ${ey}`; };
-    const tick = () => { if (!hold) return; p = clamp((performance.now() - t0) / 1500, 0, 1); head.setAttribute('transform', `rotate(${p * 720} ${x} ${y})`); arc.setAttribute('d', arcPath(p)); arc.setAttribute('stroke', p < 0.65 ? '#ffb020' : p < 0.92 ? '#3ddc97' : '#ff6b6b'); if (Math.floor(p * 12) !== tick.last) { tick.last = Math.floor(p * 12); play('screw'); } if (p >= 1) endHold(); else raf = requestAnimationFrame(tick); };
+    const tick = () => { if (!hold) return; p = clamp((performance.now() - t0) / 1500, 0, 1); head.setAttribute('transform', `rotate(${p * 720} ${x} ${y})`); arc.setAttribute('d', arcPath(p)); arc.setAttribute('stroke', p < 0.65 ? '#22d3ee' : p < 0.92 ? '#3ddc97' : '#ff6b6b'); if (Math.floor(p * 12) !== tick.last) { tick.last = Math.floor(p * 12); play('screw'); } if (p >= 1) endHold(); else raf = requestAnimationFrame(tick); };
     const endHold = () => {
       if (!hold) return; hold = false; cancelAnimationFrame(raf); if (locked) return;
       if (i !== next) { wrong++; api.say('Wrong order. Follow the numbers.'); play('err'); p = 0; head.setAttribute('transform', `rotate(0 ${x} ${y})`); arc.setAttribute('d', ''); return; }
@@ -200,8 +200,8 @@ export const playRam = (what = 'memory stick') => open('Seat the ' + what, 'Pres
     svg.innerHTML = `<rect x="6" y="6" width="288" height="168" rx="14" fill="#10161d" stroke="#2a323d"/><rect x="24" y="128" width="252" height="26" rx="4" fill="#1d5a3a" stroke="#2f6a49"/>
     <rect x="36" y="134" width="228" height="12" rx="2" fill="#0d1117"/>
     <g transform="translate(0 ${y - 60})"><rect x="40" y="60" width="220" height="62" rx="4" fill="#1b2a22" stroke="#3d6b53"/>${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="${58 + i * 24}" y="74" width="16" height="24" rx="2" fill="#20262e" stroke="#46515f"/>`).join('')}<rect x="40" y="112" width="220" height="10" fill="#c9a24a" opacity=".85"/><text x="150" y="68" text-anchor="middle" font-size="8" fill="#7d8b9a">${what.toUpperCase()}</text></g>
-    ${[[24, L], [276, R]].map(([x, v], i) => `<g data-e="${i}" style="cursor:pointer"><rect x="${x - 12}" y="${96 - v * 30}" width="24" height="${46 + v * 30}" rx="5" fill="${v >= 1 ? '#3ddc97' : '#ffb020'}" opacity=".9"/><rect x="${x - 22}" y="50" width="44" height="100" fill="transparent"/></g>`).join('')}
-    <path d="M150 28v20m0 0l-8-8m8 8l8-8" stroke="#ffb020" stroke-width="3" fill="none" class="pulsock"/>`;
+    ${[[24, L], [276, R]].map(([x, v], i) => `<g data-e="${i}" style="cursor:pointer"><rect x="${x - 12}" y="${96 - v * 30}" width="24" height="${46 + v * 30}" rx="5" fill="${v >= 1 ? '#3ddc97' : '#22d3ee'}" opacity=".9"/><rect x="${x - 22}" y="50" width="44" height="100" fill="transparent"/></g>`).join('')}
+    <path d="M150 28v20m0 0l-8-8m8 8l8-8" stroke="#22d3ee" stroke-width="3" fill="none" class="pulsock"/>`;
     svg.querySelectorAll('[data-e]').forEach(g => g.addEventListener('pointerdown', () => press(+g.dataset.e)));
   };
   const press = i => {
@@ -216,20 +216,37 @@ export const playRam = (what = 'memory stick') => open('Seat the ' + what, 'Pres
 });
 
 // ---------------------------------------------------------------- CMOS battery
-export const playCmos = () => open('Swap the CMOS battery', 'Two taps: release the clip, then fit the new cell. The plus side is already facing up.', '<div class="cmosbox"><svg viewBox="0 0 300 150" class="msvg" id="cb"></svg><button class="btn primary wide big" id="cbtn">Release the clip</button></div>', (root, api) => {
-  const svg = root.querySelector('#cb'), btn = root.querySelector('#cbtn'); let st = 0;
-  const draw = () => {
-    svg.innerHTML = `<rect x="6" y="6" width="288" height="138" rx="14" fill="#10161d" stroke="#2a323d"/><rect x="50" y="20" width="200" height="110" rx="8" fill="#1d5a3a" stroke="#2f6a49"/><circle cx="150" cy="75" r="40" fill="#0c1116" stroke="#3a4552" stroke-width="3"/>
-    <rect x="${st === 0 ? 214 : 226}" y="62" width="30" height="26" rx="4" fill="#9aa6b2"/>
-    ${st === 0 ? '<circle cx="150" cy="75" r="30" fill="#c9d1d9" stroke="#8a96a3"/><text x="150" y="80" text-anchor="middle" font-size="13" fill="#3b4450">old +</text>' : ''}
-    ${st === 1 ? '<circle cx="150" cy="75" r="30" fill="none" stroke="#2a323d" stroke-dasharray="4 4"/><text x="150" y="80" text-anchor="middle" font-size="11" fill="#7d8b9a">empty</text>' : ''}
-    ${st === 2 ? '<circle cx="150" cy="75" r="30" fill="#e6edf3" stroke="#8a96a3"/><text x="150" y="80" text-anchor="middle" font-size="13" fill="#2b6a3d">new +</text>' : ''}`;
+export const playCmos = () => open('Swap the CMOS battery', 'Tap the clip, drag the old cell out, then drag the new cell into the socket.', '<div class="cmosdrag" id="cd"><div class="board"></div><div class="sock" id="sock"></div><div class="clip pulse" id="clip"></div><div class="bin">Old cell</div><div class="tray" id="tray">New cell</div><div class="cell" id="oldc">old +</div><div class="hint" id="chint">Step 1: tap the clip</div></div>', (root, api) => {
+  const box = root.querySelector('#cd'), clip = root.querySelector('#clip'), oldc = root.querySelector('#oldc'), hint = root.querySelector('#chint'), tray = root.querySelector('#tray');
+  const SC = { x: 114, y: 98 }, HOME = { x: 72, y: 56 }; let step = 0, newc = null;
+  const place = (el, x, y) => { el.style.left = x + 'px'; el.style.top = y + 'px'; };
+  place(oldc, 72, 56); oldc.style.pointerEvents = 'none'; oldc.style.opacity = '.9';
+  const drag = (el, onDrop) => {
+    let sx, sy, ox, oy, on = false;
+    el.addEventListener('pointerdown', e => { on = true; el.setPointerCapture(e.pointerId); sx = e.clientX; sy = e.clientY; ox = parseFloat(el.style.left); oy = parseFloat(el.style.top); el.style.cursor = 'grabbing'; el.style.zIndex = 5; play('tick'); e.preventDefault(); });
+    el.addEventListener('pointermove', e => { if (!on) return; const r = box.getBoundingClientRect(); place(el, Math.max(0, Math.min(r.width - 84, ox + e.clientX - sx)), Math.max(0, Math.min(r.height - 84, oy + e.clientY - sy))); });
+    const end = () => { if (!on) return; on = false; el.style.cursor = 'grab'; el.style.zIndex = 2; onDrop(parseFloat(el.style.left) + 42, parseFloat(el.style.top) + 42); };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   };
-  btn.addEventListener('click', () => {
-    if (st === 0) { st = 1; play('snap'); btn.textContent = 'Fit the new cell'; api.say('Old cell out. Now fit the new one.'); draw(); }
-    else if (st === 1) { st = 2; play('seat'); btn.disabled = true; btn.textContent = 'Done'; api.say('Battery fitted. Clock and settings reset.'); draw(); setTimeout(() => { play('success'); api.finish(1); }, 500); }
+  const back = (el, x, y) => { el.style.transition = 'left .18s, top .18s'; place(el, x, y); setTimeout(() => { el.style.transition = ''; }, 220); };
+  clip.addEventListener('click', () => {
+    if (step !== 0) return; step = 1; clip.classList.remove('pulse'); clip.classList.add('open'); play('lever'); hint.textContent = 'Step 2: drag the old cell out of the socket'; oldc.style.pointerEvents = 'auto'; oldc.classList.add('tgt');
   });
-  draw();
+  drag(oldc, (cx, cy) => {
+    if (step !== 1) return;
+    if (Math.hypot(cx - SC.x, cy - SC.y) > 74) {
+      step = 2; oldc.classList.remove('tgt'); play('snap'); oldc.style.pointerEvents = 'none'; oldc.style.opacity = '.45'; hint.textContent = 'Step 3: drag the new cell into the socket';
+      newc = document.createElement('div'); newc.className = 'cell new tgt'; newc.textContent = 'new +'; box.appendChild(newc);
+      const r = box.getBoundingClientRect(), TX = r.width - 94, TY = r.height - 94; place(newc, TX, TY);
+      drag(newc, (nx, ny) => {
+        if (step !== 2) return;
+        if (Math.hypot(nx - SC.x, ny - SC.y) < 46) {
+          step = 3; newc.classList.remove('tgt'); newc.style.transition = 'left .12s, top .12s'; place(newc, HOME.x, HOME.y); newc.style.pointerEvents = 'none'; play('seat');
+          setTimeout(() => { clip.classList.remove('open'); play('snap'); hint.textContent = 'Battery fitted. Clock and settings reset.'; setTimeout(() => { play('success'); api.finish(1); }, 450); }, 250);
+        } else { play('tick'); back(newc, TX, TY); }
+      });
+    } else { play('tick'); back(oldc, HOME.x, HOME.y); }
+  });
 });
 
 // ---------------------------------------------------------------- BIOS flash
@@ -255,8 +272,8 @@ export const playSocket = () => open('Seat the processor', 'Rotate the chip unti
   const svg = root.querySelector('#sk'); let rot = Math.floor(1 + Math.random() * 3), placed = false, lever = 0, wrong = 0;
   const draw = () => {
     svg.innerHTML = `<rect x="6" y="6" width="288" height="228" rx="14" fill="#10161d" stroke="#2a323d"/><rect x="60" y="30" width="150" height="150" rx="6" fill="#1d5a3a" stroke="#2f6a49"/><rect x="76" y="46" width="118" height="118" rx="4" fill="#0d1117" stroke="#8a96a3"/>
-    <path d="M76 46l16 0l-16 16z" fill="#ffb020"/>
-    <g transform="translate(${placed ? 0 : 0} ${placed ? 0 : 0})"><g transform="rotate(${rot * 90} ${placed ? 135 : 135} ${placed ? 105 : 105})" ${placed ? '' : 'opacity=".95"'}><rect x="86" y="56" width="98" height="98" rx="6" fill="#aeb8c4" stroke="#6b7683" stroke-width="2"/><path d="M86 56l14 0l-14 14z" fill="#ffb020"/><text x="135" y="110" text-anchor="middle" font-size="10" fill="#3b4450">CPU</text></g></g>
+    <path d="M76 46l16 0l-16 16z" fill="#22d3ee"/>
+    <g transform="translate(${placed ? 0 : 0} ${placed ? 0 : 0})"><g transform="rotate(${rot * 90} ${placed ? 135 : 135} ${placed ? 105 : 105})" ${placed ? '' : 'opacity=".95"'}><rect x="86" y="56" width="98" height="98" rx="6" fill="#aeb8c4" stroke="#6b7683" stroke-width="2"/><path d="M86 56l14 0l-14 14z" fill="#22d3ee"/><text x="135" y="110" text-anchor="middle" font-size="10" fill="#3b4450">CPU</text></g></g>
     <g transform="rotate(${lever * -80} 226 160)"><rect x="224" y="40" width="5" height="126" rx="2" fill="#cdd6df" stroke="#8a96a3"/><rect x="214" y="30" width="26" height="12" rx="6" fill="#cdd6df"/></g>
     <text x="150" y="214" text-anchor="middle" font-size="10" fill="#7d8b9a">${placed ? (lever > 0.5 ? 'Locked' : 'Drag the lever down') : 'Match the gold triangles'}</text>`;
   };

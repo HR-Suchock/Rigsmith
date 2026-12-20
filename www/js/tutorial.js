@@ -6,12 +6,12 @@ export const setNav = f => { nav = f; };
 
 const REN = `<svg viewBox="0 0 120 140" class="ren" aria-hidden="true">
   <defs><linearGradient id="rh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a3d"/><stop offset="1" stop-color="#c2410c"/></linearGradient></defs>
-  <path d="M18 140c2-26 18-38 42-38s40 12 42 38z" fill="#2a3340"/><path d="M44 102l16 14 16-14" fill="none" stroke="#ffb020" stroke-width="3" stroke-linecap="round"/>
+  <path d="M18 140c2-26 18-38 42-38s40 12 42 38z" fill="#2a3340"/><path d="M44 102l16 14 16-14" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
   <rect x="52" y="86" width="16" height="18" rx="6" fill="#f2c9a5"/>
   <path d="M22 60c0-30 16-46 38-46s38 16 38 46v14c0 8-6 12-10 12H32c-4 0-10-4-10-12z" fill="url(#rh)"/>
   <ellipse cx="60" cy="64" rx="31" ry="30" fill="#ffdcbf"/>
   <path d="M28 52c6-22 18-28 32-28s28 8 32 28c-10-10-22-14-32-14s-22 4-32 14z" fill="url(#rh)"/>
-  <path d="M30 46c8-10 20-14 30-14" fill="none" stroke="#ffb020" stroke-width="2" opacity=".6"/>
+  <path d="M30 46c8-10 20-14 30-14" fill="none" stroke="#22d3ee" stroke-width="2" opacity=".6"/>
   <rect x="24" y="30" width="72" height="12" rx="6" fill="#3b4656"/><circle cx="44" cy="36" r="8" fill="#5cc8ff" stroke="#1d232b" stroke-width="3"/><circle cx="76" cy="36" r="8" fill="#5cc8ff" stroke="#1d232b" stroke-width="3"/><circle cx="41" cy="33" r="2.5" fill="#fff" opacity=".8"/><circle cx="73" cy="33" r="2.5" fill="#fff" opacity=".8"/>
   <g class="ren-eyes"><ellipse cx="46" cy="66" rx="6" ry="8" fill="#1d232b"/><ellipse cx="74" cy="66" rx="6" ry="8" fill="#1d232b"/><circle cx="48" cy="63" r="2.6" fill="#fff"/><circle cx="76" cy="63" r="2.6" fill="#fff"/><circle cx="44" cy="69" r="1.2" fill="#fff"/><circle cx="72" cy="69" r="1.2" fill="#fff"/></g>
   <ellipse cx="38" cy="78" rx="5" ry="3" fill="#ff9b8a" opacity=".55"/><ellipse cx="82" cy="78" rx="5" ry="3" fill="#ff9b8a" opacity=".55"/>
@@ -19,16 +19,17 @@ const REN = `<svg viewBox="0 0 120 140" class="ren" aria-hidden="true">
 </svg>`;
 
 const STEPS = () => [
-  { text: "Hi, I'm Ren. I'll show you how the shop works. It takes one minute.", tab: 'home' },
-  { text: 'This is your cash. Level, day and clock sit beside it. Mail brings customers, the gear opens settings.', target: '.hud', tab: 'home' },
-  { text: 'Customers post orders here. Accept one to see what they need.', target: '.tabs [data-v=orders]', tab: 'orders' },
-  { text: 'The amount on an order is what the customer pays, and also your parts budget. On the bench a bar shows how much is spent and how much is left.', target: '#main .card', tab: 'orders' },
-  { text: 'The shop sells parts. Prices change with the news. Green means it fits your build.', target: '.tabs [data-v=shop]', tab: 'shop' },
-  { text: 'This is the bench. Tap any dashed part, or tap an area of the board like RAM, M.2 or beside the CPU, to add a part.', target: '#rigwrap', tab: 'bench' },
-  { text: 'Pinch or use the buttons to zoom. The small lights on the board turn green when the CPU, memory and graphics are found.', target: '#rigwrap', tab: 'bench' },
-  { text: 'Then assemble it: screw the board, plug the cables and spread thermal paste. Each is a quick mini-game.', target: '.asmcard', tab: 'bench', optional: true },
-  { text: 'When every step is done, press the round power button and watch it boot.', target: '.pwr', tab: 'bench' },
-  { text: 'The More tab has the bank, black market, mining room and AI Lab. Check the news before you buy big. Good luck!', target: '.tabs [data-v=more]', tab: 'more' },
+  { text: "Hi, I'm Ren. I'll show you around Rigsmith. It takes about a minute.", tab: 'home' },
+  { text: 'This is your cash, level and the game date. Mail holds customer messages and offers. The gear opens settings.', target: '.hud', tab: 'home' },
+  { text: 'Customers post orders here. Accept one to see what they need. Contracts with companies pay more and need several PCs.', target: '.tabs [data-v=orders]', tab: 'orders' },
+  { text: 'The order price is what the customer pays and also your parts budget. On the bench a bar shows how much is spent and how much is left.', target: '#main .card', tab: 'orders' },
+  { text: 'The shop sells parts. Prices move with the news. Tap the i button on any part for its details. Green means it fits your build.', target: '.tabs [data-v=shop]', tab: 'shop' },
+  { text: 'This is the bench. Tap a dashed part, or an area of the board like RAM, M.2 or beside the CPU, to add a part.', target: '#rigwrap', tab: 'bench' },
+  { text: 'Pinch or use the buttons to zoom. Small lights on the board turn green when the CPU, memory and graphics are found.', target: '#rigwrap', tab: 'bench' },
+  { text: 'Fitting the motherboard, case or CPU opens a quick mini-game by itself: screws and thermal paste. Cables are done from the Assembly card once the PSU is in.', target: '#rigwrap', tab: 'bench' },
+  { text: 'When every step is done, press the round power button and watch it boot. Then run a benchmark.', target: '.pwr', tab: 'bench' },
+  { text: 'Finished PCs can be delivered, sold or kept in PC storage. When you deliver, sell or lease, the game asks which PC: the bench or storage.', target: '.tabs [data-v=bench]', tab: 'bench' },
+  { text: 'The More tab has the repair desk work, PC storage, Market desk, bank and cards, black market, mining room and AI Lab. Check the news before you buy big. Good luck!', target: '.tabs [data-v=more]', tab: 'more' },
 ];
 const root = () => document.getElementById('tut');
 function place() {

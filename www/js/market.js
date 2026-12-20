@@ -62,12 +62,12 @@ export function mult(pid, d) {
 /** News feed up to game day d, newest first. */
 export function newsFeed(d, limit = 50) {
   const out = [];
-  for (let k = Math.max(0, Math.floor(d / SLOT) - 40); k <= Math.floor(d / SLOT); k++) {
+  for (let k = Math.max(0, Math.floor((d - 60) / SLOT) - 1); k <= Math.floor(d / SLOT); k++) {
     const e = eventAt(k); if (e) { if (e.start <= d) out.push({ id: 'e' + e.id, d: e.start, tone: e.kind, title: e.title, body: e.body, tag: e.pid ? 'Product' : 'Market', cats: e.cats, pid: e.pid, end: e.end }); if (e.end <= d) out.push({ id: 'x' + e.id, d: e.end, tone: 'info', title: e.endTitle, body: 'Prices are returning to normal.', tag: 'Market' }); }
     if (u('fl', k) < 0.3 && k * SLOT <= d) { const f = FLUFF[hs('f', k) % FLUFF.length]; out.push({ id: 'f' + k, d: k * SLOT + 1, tone: 'info', title: f[0], body: f[1], tag: 'Industry' }); }
   }
   for (const p of PARTS) if (p.future) { if (p.ann <= d && d < p.launch) out.push({ id: 'a' + p.id, d: p.ann, tone: 'launch', title: `${p.name} announced`, body: `On sale in about ${p.launch - d} game days. Rumour says leaked units are already moving on the black market.`, tag: 'Launch', pid: p.id }); if (p.launch <= d) { out.push({ id: 'a' + p.id, d: p.ann, tone: 'launch', title: `${p.name} announced`, body: 'Launch date confirmed.', tag: 'Launch', pid: p.id }); out.push({ id: 'l' + p.id, d: p.launch, tone: 'launch', title: `${p.name} is on sale now`, body: `Available in the shop from ${fmtUSD(p.price)}. Older models in the same class get cheaper.`, tag: 'Launch', pid: p.id }); } }
-  return out.filter(n => n.d <= d).sort((a, b) => b.d - a.d || (a.id < b.id ? 1 : -1)).slice(0, limit);
+  return out.filter(n => n.d <= d && n.d >= d - 60).sort((a, b) => b.d - a.d || (a.id < b.id ? 1 : -1)).slice(0, limit);
 }
 const fmtUSD = n => '$' + Math.round(n).toLocaleString('en-US');
 export const upcoming = d => PARTS.filter(p => p.future && p.launch > d).sort((a, b) => a.launch - b.launch);

@@ -13,9 +13,9 @@ const page = async (b, w, h, bg, size, file, pad = 0) => {
   await p.screenshot({ path: file, omitBackground: bg === 'transparent' }); await p.close();
 };
 const b = await chromium.launch();
-await page(b, 1024, 1024, '#0d1117', 900, 'assets/icon-only.png');
+await page(b, 1024, 1024, '#080d18', 900, 'assets/icon-only.png');
 await page(b, 1024, 1024, 'transparent', 680, 'assets/icon-foreground.png');
-await page(b, 1024, 1024, '#0d1117', 1024, 'assets/icon-background.png', 0).then(async () => { const p = await b.newPage({ viewport: { width: 1024, height: 1024 } }); await p.setContent('<body style="margin:0;background:#0d1117"></body>'); await p.screenshot({ path: 'assets/icon-background.png' }); await p.close(); });
-await page(b, 2732, 2732, '#0d1117', 760, 'assets/splash.png');
-await page(b, 2732, 2732, '#0d1117', 760, 'assets/splash-dark.png');
+await page(b, 1024, 1024, '#080d18', 1024, 'assets/icon-background.png', 0).then(async () => { const p = await b.newPage({ viewport: { width: 1024, height: 1024 } }); await p.setContent('<body style="margin:0;background:#080d18"></body>'); await p.screenshot({ path: 'assets/icon-background.png' }); await p.close(); });
+await page(b, 2732, 2732, '#080d18', 760, 'assets/splash.png');
+await page(b, 2732, 2732, '#080d18', 760, 'assets/splash-dark.png');
 await b.close(); console.log('icons written');

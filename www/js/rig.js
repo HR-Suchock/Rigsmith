@@ -30,7 +30,7 @@ export function renderRig(v, o = {}) {
     for (const [sx, sy] of [[mx + 6, my + 6], [mx + mw - 6, my + 6], [mx + 6, my + mh - 6], [mx + mw - 6, my + mh - 6]]) s += `<circle cx="${sx}" cy="${sy}" r="3.4" fill="${asm.screws ? '#9aa7b4' : 'none'}" stroke="${asm.screws ? '#d3dbe3' : '#e0a030'}" stroke-width="1.2" ${asm.screws ? '' : 'stroke-dasharray="2 2"'}/>${asm.screws ? `<path d="M${sx - 2} ${sy}h4" stroke="#4a5666"/>` : ''}`;
     // debug LEDs like a real board: CPU, DRAM, VGA, BOOT
     const okc = !!v.cpu, okr = v.ram.length > 0, okg = !!v.gpu || !!(v.cpu && v.cpu.igpu), okb = okc && okr && !!v.psu && asm.cables && v.drives.length > 0;
-    const led = (x, lab, ok, need) => { const col = !pw ? '#33413a' : ok ? '#35e08a' : need ? '#ff5252' : '#ffb020'; return `<circle cx="${x}" cy="${my + mh - 13}" r="3" fill="${col}" ${pw ? `filter="url(#glow)"` : ''} ${pw && !ok ? 'class="blink"' : ''}/><text x="${x}" y="${my + mh - 4}" text-anchor="middle" font-size="5" fill="#6fae93">${lab}</text>`; };
+    const led = (x, lab, ok, need) => { const col = !pw ? '#33413a' : ok ? '#35e08a' : need ? '#ff5252' : '#22d3ee'; return `<circle cx="${x}" cy="${my + mh - 13}" r="3" fill="${col}" ${pw ? `filter="url(#glow)"` : ''} ${pw && !ok ? 'class="blink"' : ''}/><text x="${x}" y="${my + mh - 4}" text-anchor="middle" font-size="5" fill="#6fae93">${lab}</text>`; };
     s += led(mx + mw - 74, 'CPU', okc, true) + led(mx + mw - 56, 'RAM', okr, true) + led(mx + mw - 38, 'VGA', okg, true) + led(mx + mw - 20, 'BOOT', okb, true);
   }
   // CPU (an empty cooler slot is drawn behind it so the chip stays tappable)
@@ -73,13 +73,13 @@ export function renderRig(v, o = {}) {
       const rw = k.size === 360 ? 250 : k.size === 280 ? 200 : 172;
       s += `<g data-slot="cooler"><path d="M${cx + cs / 2} ${cy + cs / 2} C ${cx + cs / 2} 28, ${cx + 90} 30, ${mx + rw * 0.5} 30" fill="none" stroke="#111" stroke-width="5"/><rect x="${mx}" y="16" width="${rw}" height="18" rx="4" fill="#2b323c" stroke="#566273"/>`;
       const nf = k.size / 120; for (let i = 0; i < nf; i++) s += fan(mx + 22 + i * (rw - 44) / (nf - 1), 25, 9, pw, o.fanDead);
-      s += `<circle cx="${cx + cs / 2}" cy="${cy + cs / 2}" r="22" fill="#222a33" stroke="${pw ? '#ffb020' : '#566273'}" stroke-width="2"/><text x="${cx + cs / 2}" y="${cy + cs / 2 + 3}" text-anchor="middle" font-size="7" fill="#9aa7b4">PUMP</text></g>`;
+      s += `<circle cx="${cx + cs / 2}" cy="${cy + cs / 2}" r="22" fill="#222a33" stroke="${pw ? '#22d3ee' : '#566273'}" stroke-width="2"/><text x="${cx + cs / 2}" y="${cy + cs / 2 + 3}" text-anchor="middle" font-size="7" fill="#9aa7b4">PUMP</text></g>`;
     }
   } else if (v.mobo && v.cpu) s = s.replace('<!--CPH-->', ph(cx - 12, cy - 12, cs + 24, cs + 24, 'COOLER', 'cooler'));
   // PSU
   const sfx = c && c.psuForm === 'SFX';
   const pw_ = sfx ? 96 : 170, py = 352;
-  if (v.psu) s += `<g data-slot="psu"><rect x="24" y="${py}" width="${pw_}" height="62" rx="5" fill="#1d232b" stroke="${o.deadPsu ? '#ff7b7b' : '#4a5666'}"/>${fan(24 + 31, py + 31, 22, pw, o.deadPsu)}<text x="${24 + pw_ - 8}" y="${py + 22}" text-anchor="end" font-size="13" font-weight="800" fill="#ffb020">${v.psu.watts}W</text><text x="${24 + pw_ - 8}" y="${py + 38}" text-anchor="end" font-size="8" fill="#9aa7b4">${v.psu.eff}</text></g>`;
+  if (v.psu) s += `<g data-slot="psu"><rect x="24" y="${py}" width="${pw_}" height="62" rx="5" fill="#1d232b" stroke="${o.deadPsu ? '#ff7b7b' : '#4a5666'}"/>${fan(24 + 31, py + 31, 22, pw, o.deadPsu)}<text x="${24 + pw_ - 8}" y="${py + 22}" text-anchor="end" font-size="13" font-weight="800" fill="#22d3ee">${v.psu.watts}W</text><text x="${24 + pw_ - 8}" y="${py + 38}" text-anchor="end" font-size="8" fill="#9aa7b4">${v.psu.eff}</text></g>`;
   else s += ph(24, py, pw_, 62, 'POWER SUPPLY', 'psu');
   // SATA / HDD trays
   const sata = v.drives.filter(d => d.kind !== 'NVME');
@@ -137,6 +137,6 @@ export function renderRig(v, o = {}) {
     let d = ''; for (let i = 0; i < Math.round(dust * 60); i++) { const a = (i * 97) % 300, b = (i * 53) % 380; d += `<circle cx="${30 + a}" cy="${30 + b}" r="${2 + (i % 5)}" fill="#8b8579" opacity="${0.12 + dust * 0.25}"/>`; }
     s += `<g pointer-events="none">${d}</g>`;
   }
-  if (pw) s += `<rect x="8" y="8" width="344" height="414" rx="18" fill="none" stroke="#ffb020" stroke-opacity=".35" stroke-width="2" class="pulse" pointer-events="none"/>`;
+  if (pw) s += `<rect x="8" y="8" width="344" height="414" rx="18" fill="none" stroke="#22d3ee" stroke-opacity=".35" stroke-width="2" class="pulse" pointer-events="none"/>`;
   return s + '</svg>';
 }

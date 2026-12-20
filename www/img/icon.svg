@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Rigsmith">
-  <rect class="lg-body" x="96" y="96" width="320" height="320" rx="44" fill="#161b22" stroke="#ffb020" stroke-width="14"/>
-  <g stroke="#ffb020" stroke-width="14" stroke-linecap="round" fill="none"><path d="M176 56v40"/><path d="M256 56v40"/><path d="M336 56v40"/><path d="M176 416v40"/><path d="M256 416v40"/><path d="M336 416v40"/><path d="M56 176h40"/><path d="M56 256h40"/><path d="M56 336h40"/><path d="M416 176h40"/><path d="M416 256h40"/><path d="M416 336h40"/></g>
-  <path class="lg-glyph" d="M170 330h172l-18-40h-54v-30h46l-16-36H226v-26h-56z" fill="#ffb020"/></svg>
+  <defs><linearGradient id="lgg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset="1" stop-color="#2563eb"/></linearGradient>
+  <linearGradient id="lgb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12233d"/><stop offset="1" stop-color="#0a1426"/></linearGradient></defs>
+  <rect class="lg-body" x="96" y="96" width="320" height="320" rx="52" fill="url(#lgb)" stroke="url(#lgg)" stroke-width="14"/>
+  <rect x="124" y="124" width="264" height="264" rx="34" fill="none" stroke="#22d3ee" stroke-opacity=".22" stroke-width="3"/>
+  <g stroke="url(#lgg)" stroke-width="14" stroke-linecap="round" fill="none"><path d="M176 56v40"/><path d="M256 56v40"/><path d="M336 56v40"/><path d="M176 416v40"/><path d="M256 416v40"/><path d="M336 416v40"/><path d="M56 176h40"/><path d="M56 256h40"/><path d="M56 336h40"/><path d="M416 176h40"/><path d="M416 256h40"/><path d="M416 336h40"/></g>
+  <path class="lg-glyph" d="M190 346V168h86a52 52 0 0 1 0 104h-86M276 272l66 74" fill="none" stroke="url(#lgg)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#e6fbff"><circle cx="190" cy="346" r="11"/><circle cx="342" cy="346" r="11"/><circle cx="328" cy="220" r="9"/></g></svg>

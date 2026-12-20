@@ -92,7 +92,7 @@ await back(); await page.waitForSelector('.toast:has-text("again to exit")', { t
 assert.ok(page.url().startsWith('http://127.0.0.1'), 'still in the app');
 // settings: accent, volume, toggles
 await click('[data-act=opensettings]');
-assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#ffb020');
+assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()), '#22d3ee');
 await click('[data-act=toggle][data-v=music]'); assert.equal(await page.evaluate(() => __rigsmith.get().settings.music), false);
 await page.evaluate(() => { const r = document.querySelector('[data-set=musicVol]'); r.value = 20; r.dispatchEvent(new Event('input', { bubbles: true })); });
 assert.equal(await page.evaluate(() => __rigsmith.get().settings.musicVol), 0.2);

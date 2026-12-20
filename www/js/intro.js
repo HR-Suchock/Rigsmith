@@ -10,8 +10,7 @@ export function runIntro({ ready = Promise.resolve(), reduce = false } = {}) {
     el = document.createElement('div'); el.id = 'intro'; el.className = reduce ? 'rm-intro' : '';
     el.innerHTML = `<div class="in-wrap">${markSvg({ cls: 'in-mark', animate: true })}
       <h1 class="in-logo"><span>R</span><span>i</span><span>g</span><span class="a">s</span><span class="a">m</span><span class="a">i</span><span class="a">t</span><span class="a">h</span></h1>
-      <p class="in-tag">Build it. Break it. Fix it.</p>
-      <div class="in-load"><i></i></div></div>`;
+      <p class="in-tag">Build it. Break it. Fix it.</p></div>`;
     document.body.appendChild(el);
     let done = false;
     const finish = () => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => { el.remove(); el = null; resolve(); }, reduce ? 40 : 520); };

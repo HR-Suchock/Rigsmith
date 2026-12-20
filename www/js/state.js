@@ -438,8 +438,10 @@ export const TOOLS = [
   { id: 'mem', name: 'Memory test', lvl: 2, desc: 'Runs a full memory pattern test.' },
   { id: 'therm', name: 'Thermal camera', lvl: 2, desc: 'Shows hot spots under load.' },
   { id: 'net', name: 'Network tester', lvl: 2, desc: 'Checks the wireless adapter.' },
+  { id: 'meter', name: 'Multimeter', lvl: 1, desc: 'Checks the CMOS cell, fan header and 12 V line.' },
+  { id: 'beep', name: 'Beep code listener', lvl: 0, desc: 'Plays back the startup beeps and names the pattern.' },
 ];
-const NORMAL = { visual: 'Nothing unusual. Everything looks clean and seated.', post: 'Code 0x00: hardware passes POST.', psu: 'All rails normal.', smart: 'Drive healthy.', mem: 'No errors.', therm: 'Temperatures normal.', net: 'Wi-Fi adapter works.' };
+const NORMAL = { visual: 'Nothing unusual. Everything looks clean and seated.', post: 'Code 0x00: hardware passes POST.', psu: 'All rails normal.', smart: 'Drive healthy.', mem: 'No errors.', therm: 'Temperatures normal.', net: 'Wi-Fi adapter works.', meter: 'CMOS cell 3.0 V, fan header 1,200 RPM, 12 V line steady.', beep: 'One short beep: POST passed.' };
 const CLUES = {
   gpu_unseated: { visual: 'The graphics card sits slightly crooked in its slot.', post: 'Code 0xB2: display adapter not detected.' },
   dust: { visual: 'Thick dust blankets the heatsink and every fan.', therm: 'CPU 96 °C, GPU 88 °C. Heat is trapped.' },
@@ -455,10 +457,16 @@ const CLUES = {
   net_dead: { visual: 'The Wi-Fi card LED is dark.', net: 'No adapter found. The card is dead.' },
 };
 export const clueFor = (fault, tool) => (CLUES[fault] && CLUES[fault][tool]) || NORMAL[tool];
+const BEEPS = { ram_fault: ['Three long beeps: memory error.', 3], gpu_unseated: ['One long, two short beeps: no display adapter.', 3], psu_dead: ['Silence. The board is not powered.', 0], cmos: ['Two short beeps: CMOS checksum error.', 2], ssd_fail: ['One short beep, then a boot-device error.', 1], bios_old: ['Continuous beeping: the board rejects this CPU.', 5] };
+const METER = { cmos: 'CMOS cell reads 1.9 V. It is flat.', psu_dead: '12 V line reads 0 V. The supply is dead.', fan_dead: 'CPU fan header: 0 RPM. The fan is dead.', loose_cables: '12 V line jumps between 11.9 and 0 V when the cable is wiggled.' };
 export function useTool(id) {
   const j = activeJob(); if (!j || j.kind !== 'repair') return;
   if (j.rep.used[id]) return;
-  j.rep.used[id] = true; j.rep.clues.push({ tool: id, text: clueFor(j.fault, id) }); sfx('beep'); save();
+  j.rep.used[id] = true;
+  let text = clueFor(j.fault, id);
+  if (id === 'beep' && BEEPS[j.fault]) { text = BEEPS[j.fault][0]; for (let i = 0; i < BEEPS[j.fault][1]; i++) setTimeout(() => sfx('beep'), i * 320); } else if (id === 'beep') sfx('beep');
+  if (id === 'meter' && METER[j.fault]) text = METER[j.fault];
+  j.rep.clues.push({ tool: id, text }); if (id !== 'beep') sfx('beep'); save();
 }
 export function repairPC(j) {
   const v = viewOfIds(TIERS[j.tier]), sw = (j.rep && j.rep.swaps) || {}, g = id => BY_ID[id];

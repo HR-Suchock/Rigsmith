@@ -14,6 +14,7 @@ export function X() {
   fill(s, 'ai', { nodes: [] });
   fill(s, 'con', { gen: -1, list: [], streak: 0, done: 0 });
   fill(s, 'co', { gen: -1, offers: [], active: [], rel: {}, done: 0, failed: 0 });
+  fill(s, 'story', { ch: 0 });
   fill(s.build, 'bios', { xmp: false, curve: 'balanced', rebar: false, drv: 0, bad: false });
   return s;
 }
@@ -143,7 +144,7 @@ export function buyBM(id) {
   if (G.level() < BM_MIN_LEVEL) return G.fail(`Reach level ${BM_MIN_LEVEL} to get invited`);
   if (s.inv.length >= G.rackCap()) return G.fail('Storage rack is full');
   if (!G.spend(o.price)) return G.fail('Not enough cash');
-  s.bm.taken[o.id] = true; const r = G.rnd(G.hash('bmb', id, s.uidN)); let msg = '', kind = 'info';
+  s.bm.taken[o.id] = true; S().stats.bmBought = (S().stats.bmBought || 0) + 1; const r = G.rnd(G.hash('bmb', id, s.uidN)); let msg = '', kind = 'info';
   if (o.kind === 'grey') { G.giveItem(o.pid, 70 + Math.floor(r() * 26)); msg = 'Delivered. Looks fine.'; }
   else if (o.kind === 'stolen') { if (r() < 0.14) { s.bm.heat += 10; msg = 'It was a sting. The seller vanished with your cash.'; kind = 'bad'; } else { const it = G.giveItem(o.pid, 85 + Math.floor(r() * 16)); it.hot = true; s.bm.heat = Math.min(100, s.bm.heat + 12); msg = 'Handed over in a car park. Keep your head down.'; } }
   else if (o.kind === 'fake') { const dead = r() < 0.55; G.giveItem(o.pid, dead ? 40 : 50 + Math.floor(r() * 25), dead); msg = dead ? 'The label lied. This one is dead.' : 'It works, barely. Worn out.'; kind = dead ? 'bad' : 'warn'; }
@@ -193,6 +194,7 @@ export const nodeCap = () => Math.min(4, 1 + Math.floor(G.level() / 5));
 export const nodeIncome = n => Math.max(0, n.tps * 0.008 * aiDemand() - n.draw * 0.002);
 export const aiIncome = () => X().ai.nodes.reduce((n, k) => n + nodeIncome(k), 0);
 export function startNode() {
+  S().stats.leased = S().stats.leased || 0;
   const s = X(); if (s.ai.nodes.length >= nodeCap()) return G.fail('No free rack space. Reach a higher level.');
   const v = G.view(), bm = benchmark(v, G.benchExtra()); if (!bm.ok || bm.outcome !== 'stable' || !v.gpu) return G.fail('You need a stable PC with a graphics card');
   const t = tokensPerSec(v, MODELS[1]); if (t.mode !== 'GPU') return G.fail('The 7B model must fit in graphics memory');
@@ -339,4 +341,22 @@ export function tickDays() {
   for (let i = 0; i < n; i++) { bankDay(); bmDay(); }
   companyDay();
   b.last = d; if (n) G.save(false);
+}
+
+// ------------------------------------------------------------------ STORY
+/** A short career in chapters. Each chapter has a goal, a reward and a line of story. */
+export const STORY = [
+  { t: 'Chapter 1: The garage', story: 'Your uncle left you a rusty bench, a soldering iron and a stack of unpaid bills. The neighbourhood needs a PC shop that actually listens.', goal: 'Build and deliver 3 PCs', ok: s => s.stats.built >= 3, prog: s => `${Math.min(3, s.stats.built)}/3`, pay: 400, xp: 60 },
+  { t: 'Chapter 2: Word of mouth', story: 'Omar from the tea stall tells everyone about the fix you did for him. Phones start ringing.', goal: 'Fix 3 broken PCs', ok: s => s.stats.repaired >= 3, prog: s => `${Math.min(3, s.stats.repaired)}/3`, pay: 700, xp: 90 },
+  { t: 'Chapter 3: Reputation', story: 'A local gaming cafe wants to know if you are the real deal. They ask around.', goal: 'Reach reputation 40', ok: s => s.rep >= 40, prog: s => `${Math.min(40, Math.round(s.rep))}/40`, pay: 1200, xp: 140 },
+  { t: 'Chapter 4: Wires and money', story: 'Parts cost real money up front. A friend says the bank has a plan for people like you.', goal: 'Take a bank loan or open a card', ok: s => s.bank && (s.bank.loans.length || s.bank.cards.length), prog: s => (s.bank.loans.length || s.bank.cards.length ? 'Done' : 'Not yet'), pay: 800, xp: 100 },
+  { t: 'Chapter 5: Back alley', story: 'A man in a grey jacket mentions parts that have not been released yet. Cheap, quiet, risky.', goal: 'Buy something from the black market', ok: s => s.stats.bmBought >= 1, prog: s => `${Math.min(1, s.stats.bmBought || 0)}/1`, pay: 1500, xp: 160 },
+  { t: 'Chapter 6: The machine room', story: 'AI labs are renting any spare GPU they can find. A PC that sleeps at night could pay your rent.', goal: 'Lease a PC in the AI Lab or run a mining rig', ok: s => (s.ai.nodes.length + s.miners.length) >= 1 || s.stats.leased >= 1, prog: s => ((s.ai.nodes.length + s.miners.length) ? 'Running' : 'Not yet'), pay: 3000, xp: 220 },
+  { t: 'Chapter 7: Big contracts', story: 'A company wants twenty office PCs and expects invoices, deadlines and no excuses.', goal: 'Finish a company contract', ok: s => s.co.done >= 1, prog: s => `${Math.min(1, s.co.done)}/1`, pay: 6000, xp: 320 },
+  { t: 'Chapter 8: Rigsmith', story: 'The sign above the door finally has your name on it. People drive across town for a build with your name on the invoice.', goal: 'Reach level 10 and earn a 3-star repair', ok: s => G.level() >= 10 && s.stats.stars3 >= 1, prog: s => `Level ${Math.min(10, G.level())}/10`, pay: 15000, xp: 600 },
+];
+export const storyState = () => { const s = X(), c = STORY[s.story.ch]; return { done: s.story.ch >= STORY.length, ch: c, idx: s.story.ch, ready: !!c && !!c.ok(s) }; };
+export function claimStory() {
+  const s = X(), c = STORY[s.story.ch]; if (!c || !c.ok(s)) return false;
+  s.story.ch++; G.earn(c.pay, c.xp); G.toast(`${c.t} complete: +${G.fmt0(c.pay)}`, 'good'); G.sfx('success'); G.save(); return true;
 }

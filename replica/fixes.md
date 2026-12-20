@@ -76,3 +76,15 @@ Evidence: ads/monetisation theme, several reviews, two sources (thin).
 - Search boxes: Enter/Search key hides the keyboard and shows results (shop and quick-buy).
 - Settings/back goes to where you were. CMOS mini-game is two taps. Dust tools use held loop sounds that follow the finger.
 - Used market screen replaced by Market desk (movers, sell parts, price watch).
+
+## v1.7.2
+- New look from the reference: deep navy surfaces, cyan accent, glowing cards and buttons, animated circuit-board hero with an RS chip. New logo (circuit R in a chip with gradient edge) used by the icon, splash and intro. Intro has no loading bar.
+- Market desk rows have the (i) details button. Chips never wrap ("Ready").
+- AI Lab button reads "Lease PC". Smith advisor asks which PC to check (bench or storage).
+- CMOS battery is a drag game: tap the clip, drag the old cell out, drag the new cell in.
+- Tap latency: touch-action manipulation, instant press feedback, tap sound deferred, long lists skip off-screen rendering.
+- Settings: interface size, reduce motion and play intro removed (fixed values).
+- How to play and tutorial rewritten for all features.
+- Save export is a compressed RS1: code with Copy, Share and Paste buttons.
+- News keeps the last 60 game days (two months).
+- New: Story (8 chapters), Multimeter and Beep code listener repair tools.
