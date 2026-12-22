@@ -43,7 +43,8 @@ jobs:
         run: |
           npx cap add android
           cp tools/MainActivity.java android/app/src/main/java/com/suchock/rigsmith/MainActivity.java
-          npx @capacitor/assets generate --android --iconBackgroundColor '#0d1117' --splashBackgroundColor '#0d1117'
+          npx @capacitor/assets generate --android --iconBackgroundColor '#080d18' --splashBackgroundColor '#080d18'
+          python3 tools/patch-android.py
           npx cap sync android
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
 
