@@ -16,6 +16,8 @@ const box = () => { const S = G.get(); if (!S.inbox) S.inbox = { msgs: [], seen:
 export const messages = () => box().msgs.slice().sort((a, b) => b.d - a.d);
 export const unread = () => box().msgs.filter(m => !m.done && !m.read).length;
 export const markSeen = () => { const b = box(); b.msgs.forEach(m => { m.read = true; }); b.seen = G.day(); G.save(false); };
+/** Bank text messages: statements and payment warnings. They are plain notices with no buttons. */
+export function sms(from, text, expDays = 30) { const b = box(), d = G.day(); b.msgs.push({ id: b.n++, d, exp: d + expDays, from, type: 'sms', text, read: false }); if (b.msgs.length > 60) b.msgs = b.msgs.slice(-60); G.save(false); }
 export const open = () => box().msgs.filter(m => !m.done).length;
 
 function make(d, k) {
@@ -45,7 +47,7 @@ function tick_() {
   const b = box(), d = G.day(); if (b.last < 0) b.last = d - 1;
   let from = Math.max(b.last + 1, d - 6);
   for (let x = from; x <= d; x++) {
-    if (rr('slot', x) < 0.55) { const m = make(x, 0); if (m && b.msgs.filter(q => !q.done).length < 12) { b.msgs.push(m); } }
+    if (rr('slot', x) < 0.55) { const m = make(x, 0); if (m && b.msgs.filter(q => !q.done && q.type !== 'sms').length < 12) { b.msgs.push(m); } }
   }
   b.last = d; const before = b.msgs.length; b.msgs = b.msgs.filter(m => (!m.done && m.exp >= d) || (m.done && m.d > d - 10)); return b.msgs.length !== before;
 }

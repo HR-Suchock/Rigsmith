@@ -30,8 +30,10 @@ export function renderRig(v, o = {}) {
     for (const [sx, sy] of [[mx + 6, my + 6], [mx + mw - 6, my + 6], [mx + 6, my + mh - 6], [mx + mw - 6, my + mh - 6]]) s += `<circle cx="${sx}" cy="${sy}" r="3.4" fill="${asm.screws ? '#9aa7b4' : 'none'}" stroke="${asm.screws ? '#d3dbe3' : '#e0a030'}" stroke-width="1.2" ${asm.screws ? '' : 'stroke-dasharray="2 2"'}/>${asm.screws ? `<path d="M${sx - 2} ${sy}h4" stroke="#4a5666"/>` : ''}`;
     // debug LEDs like a real board: CPU, DRAM, VGA, BOOT
     const okc = !!v.cpu, okr = v.ram.length > 0, okg = !!v.gpu || !!(v.cpu && v.cpu.igpu), okb = okc && okr && !!v.psu && asm.cables && v.drives.length > 0;
-    const led = (x, lab, ok, need) => { const col = !pw ? '#33413a' : ok ? '#35e08a' : need ? '#ff5252' : '#22d3ee'; return `<circle cx="${x}" cy="${my + mh - 13}" r="3" fill="${col}" ${pw ? `filter="url(#glow)"` : ''} ${pw && !ok ? 'class="blink"' : ''}/><text x="${x}" y="${my + mh - 4}" text-anchor="middle" font-size="5" fill="#6fae93">${lab}</text>`; };
-    s += led(mx + mw - 74, 'CPU', okc, true) + led(mx + mw - 56, 'RAM', okr, true) + led(mx + mw - 38, 'VGA', okg, true) + led(mx + mw - 20, 'BOOT', okb, true);
+    const L = o.leds, st = k => L ? L[k] : (pw ? ({ cpu: okc, ram: okr, vga: okg, boot: okb }[k] ? 'ok' : 'bad') : 'off');
+    const led = (x, lab, k) => { const t = st(k), col = t === 'ok' ? '#35e08a' : t === 'bad' ? '#ff4d4d' : '#33413a', tc = t === 'ok' ? '#35e08a' : t === 'bad' ? '#ff6b6b' : '#6fae93';
+      return `<circle cx="${x}" cy="${my + mh - 13}" r="3.2" fill="${col}" ${t !== 'off' ? `filter="url(#glow)"` : ''} ${t === 'bad' ? 'class="blink"' : ''}/><text x="${x}" y="${my + mh - 4}" text-anchor="middle" font-size="5.5" font-weight="700" fill="${tc}">${lab}</text>`; };
+    s += led(mx + mw - 74, 'CPU', 'cpu') + led(mx + mw - 56, 'RAM', 'ram') + led(mx + mw - 38, 'VGA', 'vga') + led(mx + mw - 20, 'BOOT', 'boot');
   }
   // CPU (an empty cooler slot is drawn behind it so the chip stays tappable)
   s += '<!--CPH-->';
@@ -128,8 +130,9 @@ export function renderRig(v, o = {}) {
   // tappable chips for software and lighting, so every part of the build can be inspected on the rig
   if (c) {
     const chip = (x, w, label, on, slot) => `<g data-slot="${slot}" class="${on ? '' : 'ph'}"><rect x="${x}" y="360" width="${w}" height="26" rx="6" fill="${on ? '#1d232b' : 'none'}" stroke="${on ? '#4a5666' : '#5b6877'}" ${on ? '' : 'stroke-dasharray="4 3"'}/><text x="${x + w / 2}" y="377" text-anchor="middle" font-size="10" font-weight="700" fill="${on ? '#cdd6df' : '#7d8b9a'}">${label}</text></g>`;
-    s += chip(206, 42, v.os ? (v.os.win ? 'WIN' : 'LINUX') : 'OS', !!v.os, 'os') + chip(254, 42, 'RGB', !!v.rgb, 'rgb');
+    s += chip(254, 42, 'RGB', !!v.rgb, 'rgb');
   }
+  if (v.mobo && !v.net) s += ph(mx + mw * 0.55, my + mh * 0.5, mw * 0.38, 14, 'WI-FI', 'net');
   if (v.net && v.mobo) s += `<g data-slot="net"><rect x="${mx + mw * 0.55}" y="${my + mh * 0.5}" width="${mw * 0.38}" height="14" rx="3" fill="#1e2b3a" stroke="#4d7fb3"/><text x="${mx + mw * 0.55 + 6}" y="${my + mh * 0.5 + 10}" font-size="7" fill="#9cc6ef">${v.net.gen}</text></g>`;
   if (v.rgb && c) s += `<g pointer-events="none" class="${pw ? 'rgbline' : ''}"><rect x="12" y="12" width="336" height="406" rx="16" fill="none" stroke="${pw ? rgbc : '#4a5666'}" stroke-width="3" opacity="${pw ? 0.9 : 0.4}" ${pw ? 'filter="url(#glow)"' : ''}/></g>`;
   // dust overlay

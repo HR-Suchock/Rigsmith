@@ -88,3 +88,13 @@ Evidence: ads/monetisation theme, several reviews, two sources (thin).
 - Save export is a compressed RS1: code with Copy, Share and Paste buttons.
 - News keeps the last 60 game days (two months).
 - New: Story (8 chapters), Multimeter and Beep code listener repair tools.
+
+## v1.8.0
+- Home hero: smaller date, richer motion (cores, rings, data packets, VRM, fans). No plain splash before the intro (workflow patches the Android splash).
+- Fixed: storage to bench error, Save to Hall, haptics (native plugin), share sheet (native), cable game only for present parts.
+- Benchmark: CPU cyan vs GPU orange dashed lines; ten real games (GTA V, GTA VI estimate, Cyberpunk 2077, RDR2 and more).
+- Smith advisor: PC selector in the corner and seven checks. Story grows to 20 chapters, tutorial opens with the story.
+- Settings is a full page. Screws turn yellow while pending, green when done. GPU, Wi-Fi and M.2 mini-games open on install.
+- Operating system is chosen at first boot or in BIOS (no longer a case slot). Wi-Fi slot on the board. Debug LEDs go red at the failing part.
+- Thermal paste must be owned (quick-buy in the game), freehand drawing. Overclock resets when the board, CPU or GPU changes.
+- Bank statement and payment warning SMS in the inbox. Black market chips coloured by kind. More cases and parts (1,170+ parts).

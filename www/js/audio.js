@@ -80,7 +80,9 @@ export function startMusic() {
 export function stopMusic() { if (timer) clearInterval(timer); timer = null; curTrack = null; }
 
 // ---------- sound effects ----------
+import { buzz } from './haptics.js';
 export function play(name) {
+  buzz(name);
   if (!S.sound || !ctx || !unlocked) { if (!ctx && S.sound) init(); if (!unlocked) return; }
   if (!ctx) return; const t = ctx.currentTime, d = sfxG, o = (f, du, ty, v, w = 0, sl = 0) => osc(f, t + w, du, ty, v, d, { slide: sl });
   switch (name) {

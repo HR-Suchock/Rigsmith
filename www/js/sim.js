@@ -1,11 +1,16 @@
 import { powerDraw, totalRam, igpuOk, hasSSD, totalStorage, airflow, styleScore, allParts } from './compat.js';
 
 export const GAMES = [
-  { id: 'skyline', name: 'Skyline Racer', gk: 2.6, ck: 2.8, vram: { 1080: 4, 1440: 6, 2160: 8 } },
-  { id: 'waste', name: 'Wasteland Ops', gk: 1.9, ck: 2.0, vram: { 1080: 6, 1440: 8, 2160: 12 } },
-  { id: 'pixel', name: 'Pixel Kingdoms', gk: 4.2, ck: 3.6, vram: { 1080: 2, 1440: 3, 2160: 4 } },
-  { id: 'orbit', name: 'Orbit Arena', gk: 3.4, ck: 4.0, vram: { 1080: 3, 1440: 4, 2160: 6 } },
-  { id: 'ashen', name: 'Ashen Realms', gk: 1.5, ck: 1.7, vram: { 1080: 8, 1440: 10, 2160: 14 } },
+  { id: 'gta5', name: 'GTA V', gk: 4.0, ck: 3.4, vram: { 1080: 2, 1440: 3, 2160: 4 } },
+  { id: 'gta6', name: 'GTA VI (estimate)', gk: 1.25, ck: 1.5, vram: { 1080: 8, 1440: 10, 2160: 14 } },
+  { id: 'cp77', name: 'Cyberpunk 2077', gk: 1.7, ck: 2.0, vram: { 1080: 8, 1440: 10, 2160: 12 } },
+  { id: 'rdr2', name: 'Red Dead Redemption 2', gk: 2.1, ck: 2.4, vram: { 1080: 6, 1440: 8, 2160: 10 } },
+  { id: 'elden', name: 'Elden Ring', gk: 2.8, ck: 3.0, vram: { 1080: 4, 1440: 6, 2160: 8 } },
+  { id: 'bg3', name: "Baldur's Gate 3", gk: 2.4, ck: 2.2, vram: { 1080: 4, 1440: 6, 2160: 8 } },
+  { id: 'fort', name: 'Fortnite', gk: 3.4, ck: 3.6, vram: { 1080: 4, 1440: 6, 2160: 8 } },
+  { id: 'cs2', name: 'Counter-Strike 2', gk: 5.0, ck: 4.2, vram: { 1080: 2, 1440: 3, 2160: 4 } },
+  { id: 'val', name: 'Valorant', gk: 8.0, ck: 6.0, vram: { 1080: 1, 1440: 2, 2160: 3 } },
+  { id: 'mc', name: 'Minecraft with shaders', gk: 2.9, ck: 3.2, vram: { 1080: 3, 1440: 4, 2160: 6 } },
 ];
 export const RES = { 1080: 1, 1440: 0.68, 2160: 0.38 };
 
@@ -25,7 +30,7 @@ export function thermals(v, extra = {}) {
 /** Power-on self test: returns steps and the first failure. */
 export function boot(v, extra = {}) {
   const steps = [];
-  const step = (label, ok, fail) => { steps.push({ label, ok, fail }); return ok; };
+  const step = (label, ok, fail, soft) => { steps.push({ label, ok, fail, soft }); return ok || !!soft; };
   const draw = powerDraw(v, extra.oc);
   if (!step('Power supply', !!v.psu, { code: 'NOPSU', title: 'Nothing happens', hint: 'No power supply installed.' })) return res();
   if (!step('Motherboard', !!v.mobo, { code: 'NOMB', title: 'Nothing happens', hint: 'No motherboard installed.' })) return res();
@@ -34,11 +39,11 @@ export function boot(v, extra = {}) {
   if (!step('Memory', v.ram.length > 0, { code: 'NORAM', title: 'Three long beeps', hint: 'No memory installed.' })) return res();
   if (!step('Display', !!v.gpu || igpuOk(v), { code: 'NOGPU', title: 'No signal', hint: 'This CPU has no built-in graphics. Add a graphics card.' })) return res();
   if (!step('Boot drive', v.drives.length > 0, { code: 'NODRIVE', title: 'No boot device', hint: 'Install a drive.' })) return res();
-  if (!step('Operating system', !!v.os, { code: 'NOOS', title: 'Operating system not found', hint: 'Install a Windows or Linux licence from your rack (slot: Operating system).' })) return res();
+  if (!step('Operating system', !!v.os, { code: 'NOOS', title: 'Operating system not found', hint: 'Power on and choose an operating system to install.' }, true)) return res();
   const dead = allParts(v).find(p => p.bad);
   if (!step('Component check', !dead, { code: 'DEAD', title: 'Component failure', hint: dead ? `${dead.name} is dead. It was a bad used part. Replace it (it still sells for scrap).` : '' })) return res();
   if (!step('Power budget', !v.psu || v.psu.watts >= draw * 0.6, { code: 'PSUWEAK', title: 'Powers off at once', hint: `Needs about ${draw} W under load, PSU is ${v.psu.watts} W.` })) return res();
-  function res() { return { ok: steps.every(s => s.ok), steps, failure: (steps.find(s => !s.ok) || {}).fail || null, draw }; }
+  function res() { const hard = steps.filter(s => !s.ok && !s.soft); return { ok: hard.length === 0, steps, failure: (hard[0] || {}).fail || null, draw, needOS: !v.os }; }
   return res();
 }
 
@@ -46,6 +51,7 @@ export function benchmark(v, extra = {}) {
   const oc = extra.oc || { cpu: 0, gpu: 0 };
   const b = boot(v, extra);
   if (!b.ok) return { ok: false, boot: b };
+  if (b.needOS) return { ok: false, boot: { ...b, ok: false, failure: { code: 'NOOS', title: 'No operating system', hint: 'Power the PC on and install one at boot first.' } } };
   const t = thermals(v, extra);
   const draw = b.draw;
   const throttle = temp => (temp > 92 ? Math.max(0.55, 1 - (temp - 92) * 0.02) : 1);
@@ -84,3 +90,13 @@ export function benchmark(v, extra = {}) {
 
 export const rating = score => (score > 9000 ? 'Legendary' : score > 6000 ? 'Elite' : score > 3500 ? 'Great' : score > 1800 ? 'Solid' : score > 800 ? 'Modest' : 'Potato');
 export const summarize = v => ({ ramGB: totalRam(v), storage: totalStorage(v), ssd: hasSSD(v) });
+
+/** Debug LEDs like a real board: they light in order and stop (red) at the part that failed. */
+export function ledState(r, v) {
+  const L = { cpu: 'off', ram: 'off', vga: 'off', boot: 'off' }; if (!r) return L; if (r.ok) return { cpu: 'ok', ram: 'ok', vga: 'ok', boot: 'ok' };
+  const f = r.failure && r.failure.code; if (['NOPSU', 'NOMB', 'PSUWEAK'].includes(f)) return L;
+  let bad = { NOCPU: 'cpu', NOCOOL: 'cpu', NORAM: 'ram', NOGPU: 'vga', NODRIVE: 'boot', POSTERR: 'boot' }[f];
+  if (f === 'DEAD') { const d = allParts(v).find(p => p.bad); bad = { cpu: 'cpu', cooler: 'cpu', ram: 'ram', gpu: 'vga' }[d && d.cat] || 'boot'; }
+  for (const k of ['cpu', 'ram', 'vga', 'boot']) { if (k === bad) { L[k] = 'bad'; break; } L[k] = 'ok'; }
+  return L;
+}

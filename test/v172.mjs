@@ -28,6 +28,7 @@ const code = await p.inputValue('#exp'); console.log('code prefix', code.slice(0
 await p.keyboard.press('Escape'); await p.waitForTimeout(300);
 await p.click('[data-act=import]'); await p.fill('#imp', code); await p.click('[data-act=doimport]'); await p.waitForTimeout(600);
 console.log('import ok money', await p.evaluate(() => __rigsmith.get().money > 100000));
+await p.evaluate(() => document.querySelector('[data-act=subback]')?.click()); await p.waitForTimeout(300);
 // story
 await p.click('.tabs [data-v=more]'); await p.waitForTimeout(200); await p.click('[data-act=moretab][data-v=story]'); await p.waitForTimeout(300);
 console.log('story cards', await p.locator('main .card').count());

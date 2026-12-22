@@ -1,5 +1,6 @@
 // Hands-on hardware mini-games. Each resolves with a quality 0..1, or -1 if the player backed out.
 import { play, loopOn, loopMove, loopOff } from './audio.js';
+import { tickHold } from './haptics.js';
 let active = null;
 export const miniOpen = () => !!active;
 export function cancelMini() { if (active) { const a = active; active = null; a.root.remove(); a.res(-1); return true; } return false; }
@@ -38,31 +39,31 @@ const plugShape = (c, x, y, ghost) => {
     `<rect width="${c.w}" height="${c.h}" rx="3" fill="${ghost ? 'none' : '#20262e'}" stroke="${ghost ? '#46515f' : c.color}" stroke-width="2" ${ghost ? 'stroke-dasharray="3 2"' : ''}/>`;
   return `<g transform="translate(${x},${y})">${body}${pins.join('')}${notch}</g>`;
 };
-export const playCables = () => open('Connect the cables', 'Drag each coloured plug to the amber socket of the same shape, like on the build desk.', '<svg viewBox="0 0 300 340" class="msvg" id="cs"></svg>', (root, api) => {
-  const svg = root.querySelector('#cs'); const PSU = [150, 322];
+export const playCables = (opt = {}) => open('Connect the cables', 'Drag each coloured plug to the amber socket of the same shape, like on the build desk.', '<svg viewBox="0 0 300 340" class="msvg" id="cs"></svg>', (root, api) => {
+  const svg = root.querySelector('#cs'); const PSU = [150, 322]; const CAB = CABLES.filter(c => (c.id !== 'pcie' || opt.gpu !== false) && (c.id !== 'sata' || opt.sata !== false)), NC = CAB.length;
   svg.innerHTML = `<rect x="6" y="6" width="288" height="276" rx="14" fill="#10161d" stroke="#2a323d"/><rect x="26" y="52" width="150" height="150" rx="8" fill="#10301f" stroke="#1d5a3a"/>
   <rect x="36" y="62" width="64" height="64" rx="4" fill="#20262e" stroke="#46515f"/><text x="68" y="98" text-anchor="middle" font-size="9" fill="#7d8b9a">CPU</text>
   <rect x="116" y="70" width="12" height="90" fill="#20262e"/><rect x="132" y="70" width="12" height="90" fill="#20262e"/>
-  <rect x="38" y="214" width="150" height="14" rx="3" fill="#20262e" stroke="#46515f"/><text x="113" y="224.5" text-anchor="middle" font-size="8" fill="#7d8b9a">GRAPHICS CARD SLOT</text>
+  <rect x="38" y="214" width="150" height="14" rx="3" fill="#20262e" stroke="#46515f"/><text x="113" y="224.5" text-anchor="middle" font-size="8" fill="#7d8b9a">${opt.gpu === false ? "PCIE SLOT (EMPTY)" : "GRAPHICS CARD SLOT"}</text>
   <rect x="198" y="52" width="86" height="148" rx="6" fill="none" stroke="#2a323d" stroke-dasharray="4 3"/><text x="241" y="66" text-anchor="middle" font-size="8" fill="#7d8b9a">MOTHERBOARD EDGE</text>
-  <rect x="204" y="196" width="80" height="80" rx="6" fill="#161b22" stroke="#2a323d"/><text x="244" y="208" text-anchor="middle" font-size="8" fill="#7d8b9a">DRIVE TRAY</text>
+  <rect x="204" y="196" width="80" height="80" rx="6" fill="#161b22" stroke="#2a323d"/><text x="244" y="208" text-anchor="middle" font-size="8" fill="#7d8b9a">${opt.sata === false ? "NO SATA DRIVE" : "DRIVE TRAY"}</text>
   <rect x="10" y="288" width="280" height="46" rx="10" fill="#161b22" stroke="#2a323d"/><text x="150" y="304" text-anchor="middle" font-size="9" fill="#7d8b9a">POWER SUPPLY CABLES</text>`;
   let wrong = 0, done = 0; const cableLayer = document.createElementNS(NS, 'g'), plugLayer = document.createElementNS(NS, 'g'); svg.append(cableLayer, plugLayer);
-  const sockets = CABLES.map(c => { const g = document.createElementNS(NS, 'g'); g.innerHTML = plugShape(c, c.sock[0], c.sock[1], true) + `<rect x="${c.sock[0] - 3}" y="${c.sock[1] - 3}" width="${c.w + 6}" height="${c.h + 6}" rx="4" fill="none" stroke="#22d3ee" stroke-width="1.5" class="pulsock"/>`; svg.insertBefore(g, cableLayer); return g; });
-  const starts = CABLES.map((c, i) => [34 + i * 68, 300]);
-  CABLES.forEach((c, i) => {
+  const sockets = CAB.map(c => { const g = document.createElementNS(NS, 'g'); g.innerHTML = plugShape(c, c.sock[0], c.sock[1], true) + `<rect x="${c.sock[0] - 3}" y="${c.sock[1] - 3}" width="${c.w + 6}" height="${c.h + 6}" rx="4" fill="none" stroke="#22d3ee" stroke-width="1.5" class="pulsock"/>`; svg.insertBefore(g, cableLayer); return g; });
+  const starts = CAB.map((c, i) => [150 + (i - (NC - 1) / 2) * 68, 300]);
+  CAB.forEach((c, i) => {
     const path = document.createElementNS(NS, 'path'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', c.color); path.setAttribute('stroke-width', 6); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('opacity', '.95'); const tube = path.cloneNode(); tube.setAttribute('stroke', '#0d1117'); tube.setAttribute('stroke-width', 9); tube.setAttribute('opacity', '1'); cableLayer.appendChild(tube); cableLayer.appendChild(path); path._tube = tube;
     const g = document.createElementNS(NS, 'g'); g.style.cursor = 'grab'; g.innerHTML = plugShape(c, 0, 0, false) + `<rect x="-8" y="-8" width="${c.w + 16}" height="${c.h + 16}" fill="transparent"/>`; plugLayer.appendChild(g);
     let x = starts[i][0] - c.w / 2 + 18, y = starts[i][1]; const origin = [x, y]; let lock = false, drag = null;
-    const draw = () => { g.setAttribute('transform', `translate(${x},${y})`); const sx = PSU[0] + (i - 1.5) * 26, ex = x + c.w / 2, ey = y + c.h / 2; const dd = `M${sx} 336 C ${sx} 290, ${ex} ${ey + 60}, ${ex} ${ey}`; path.setAttribute('d', dd); path._tube.setAttribute('d', dd); };
+    const draw = () => { g.setAttribute('transform', `translate(${x},${y})`); const sx = PSU[0] + (i - (NC - 1) / 2) * 26, ex = x + c.w / 2, ey = y + c.h / 2; const dd = `M${sx} 336 C ${sx} 290, ${ex} ${ey + 60}, ${ex} ${ey}`; path.setAttribute('d', dd); path._tube.setAttribute('d', dd); };
     draw();
     g.addEventListener('pointerdown', e => { if (lock) return; drag = { dx: svgPt(svg, e).x - x, dy: svgPt(svg, e).y - y }; g.setPointerCapture(e.pointerId); g.style.cursor = 'grabbing'; play('tap'); api.say(c.name); });
     g.addEventListener('pointermove', e => { if (!drag) return; const p = svgPt(svg, e); x = clamp(p.x - drag.dx, 0, 300 - c.w); y = clamp(p.y - drag.dy, 0, 340 - c.h); draw();
-      sockets.forEach((s, k) => { s.style.opacity = Math.hypot(x - CABLES[k].sock[0], y - CABLES[k].sock[1]) < 26 ? 1 : 0.7; }); });
+      sockets.forEach((s, k) => { s.style.opacity = Math.hypot(x - CAB[k].sock[0], y - CAB[k].sock[1]) < 26 ? 1 : 0.7; }); });
     const release = () => {
       if (!drag) return; drag = null; g.style.cursor = 'grab';
-      const hit = CABLES.findIndex(o => Math.hypot(x - o.sock[0], y - o.sock[1]) < 26);
-      if (hit === i) { x = c.sock[0]; y = c.sock[1]; draw(); lock = true; done++; play('snap'); api.say(`${c.name} connected (${done}/4)`); if (done === 4) { play('success'); setTimeout(() => api.finish(1 - 0.12 * wrong), 450); } }
+      const hit = CAB.findIndex(o => Math.hypot(x - o.sock[0], y - o.sock[1]) < 26);
+      if (hit === i) { x = c.sock[0]; y = c.sock[1]; draw(); lock = true; done++; play('snap'); api.say(`${c.name} connected (${done}/${NC})`); if (done === NC) { play('success'); setTimeout(() => api.finish(1 - 0.12 * wrong), 450); } }
       else { if (hit >= 0) { wrong++; play('err'); api.say(`That socket is shaped differently. ${c.name} does not fit there.`); } else api.say('Drag the plug onto its socket.'); x = origin[0]; y = origin[1]; draw(); }
     };
     g.addEventListener('pointerup', release); g.addEventListener('pointercancel', release);
@@ -70,45 +71,49 @@ export const playCables = () => open('Connect the cables', 'Drag each coloured p
 });
 
 // ---------------------------------------------------------------- thermal paste
-// Hold to squeeze a dot onto the heat spreader, then mount the cooler and see how the paste spreads.
-export const playPaste = () => open('Apply thermal paste', 'Press and hold on the processor to squeeze paste. A pea-sized dot in the middle is ideal.', '<canvas id="pc" width="300" height="300" class="msvg" aria-label="Processor"></canvas><div class="btns"><button class="btn" id="pr">Wipe</button><button class="btn primary" id="pm" disabled>Mount cooler</button></div>', (root, api) => {
-  const cv = root.querySelector('#pc'), g = cv.getContext('2d'); const IHS = { x: 60, y: 60, w: 180, h: 180 };
-  let amount = 0, px = 150, py = 150, hold = false, t0 = 0, phase = 'dot', spread = 0, raf, cool = 0;
+// Draw with the paste like a pen: dots, lines, an X, a spiral. Hold still to make a bigger blob. Then mount the cooler
+// and see how it spreads. The tube comes from your rack; if you have none, buy one right here.
+export const playPaste = (opt = {}) => open('Apply thermal paste', 'Drag to draw with the paste. Hold still to make a bigger blob. Cover the chip, not the socket.', '<div class="pbuy2" hidden></div><canvas id="pc" width="300" height="300" class="msvg" aria-label="Processor"></canvas><div class="bar pgauge"><i id="pg"></i><u></u></div><div class="btns"><button class="btn" id="pr">Wipe</button><button class="btn primary" id="pm" disabled>Mount cooler</button></div>', (root, api) => {
+  const cv = root.querySelector('#pc'), g = cv.getContext('2d'), IHS = { x: 60, y: 60, w: 180, h: 180 }, pg = root.querySelector('#pg'), shop = root.querySelector('.pbuy2');
+  let have = opt.have !== false, dots = [], area = 0, down = false, last = null, hold0 = 0, phase = 'draw', spread = 0, cool = 0, raf, locked = !have;
+  const IDEAL = 0.9 * IHS.w * IHS.h * 0.55; // paste area that just covers the chip once spread
   const base = () => {
-    g.fillStyle = '#10161d'; g.fillRect(0, 0, 300, 300);
-    g.fillStyle = '#1e3b2c'; g.fillRect(24, 24, 252, 252); g.strokeStyle = '#2f6a49'; g.strokeRect(24.5, 24.5, 251, 251);
+    g.fillStyle = '#10161d'; g.fillRect(0, 0, 300, 300); g.fillStyle = '#1e3b2c'; g.fillRect(24, 24, 252, 252); g.strokeStyle = '#2f6a49'; g.strokeRect(24.5, 24.5, 251, 251);
     for (let i = 0; i < 18; i++) { g.fillStyle = '#c9a24a'; g.fillRect(30 + i * 13.5, 28, 6, 4); g.fillRect(30 + i * 13.5, 268, 6, 4); }
     const gr = g.createLinearGradient(IHS.x, IHS.y, IHS.x + IHS.w, IHS.y + IHS.h); gr.addColorStop(0, '#d9dee4'); gr.addColorStop(1, '#8e99a6');
     g.fillStyle = gr; g.beginPath(); g.roundRect(IHS.x, IHS.y, IHS.w, IHS.h, 10); g.fill(); g.strokeStyle = '#5b6672'; g.lineWidth = 2; g.stroke();
-    g.fillStyle = '#4b5563'; g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText('PROCESSOR', 150, 80);
+    g.fillStyle = '#4b5563'; g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText('PROCESSOR', 150, 78);
   };
-  const blob = (x, y, r, a = 1) => { const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r); gr.addColorStop(0, `rgba(200,205,214,${a})`); gr.addColorStop(1, `rgba(120,128,140,${a})`); g.fillStyle = gr; g.beginPath(); g.arc(x, y, Math.max(0.1, r), 0, 7); g.fill(); };
-  const radius = () => Math.sqrt(amount) * 2.2;
+  const dot = (d, f) => { const r = d.r * f; const gr = g.createRadialGradient(d.x - r * 0.3, d.y - r * 0.3, 1, d.x, d.y, Math.max(1, r)); gr.addColorStop(0, 'rgba(214,218,226,.96)'); gr.addColorStop(1, 'rgba(128,136,148,.96)'); g.fillStyle = gr; g.beginPath(); g.arc(d.x, d.y, Math.max(0.2, r), 0, 7); g.fill(); };
+  const grow = () => 1 + spread * 2.1;
+  const gauge = () => { const u = area / IDEAL; pg.style.width = Math.min(100, u * 100 / 1.5) + '%'; pg.style.background = u < 0.45 ? '#f5c518' : u < 1.1 ? '#3ddc97' : '#ff6b6b'; };
   const draw = () => {
-    base();
-    if (phase === 'dot') { if (hold) amount = clamp((performance.now() - t0) / 1000 * 38, 0, 120); if (amount > 0) blob(px, py, radius()); }
-    else { // spread: area grows until the cooler is fully down
-      const r = radius() + (spread * 1.0) * (Math.sqrt(amount) * 7 + 10); const cx = px + (150 - px) * 0, cy = py;
-      g.save(); g.beginPath(); g.rect(0, 0, 300, 300); g.clip(); blob(cx, cy, r, 0.95); g.restore();
-      if (cool < 1) { g.fillStyle = `rgba(80,92,108,${0.95 - cool * 0.9})`; g.beginPath(); g.roundRect(30 - (1 - cool) * 0, 30, 240, 240, 14); g.fill(); g.fillStyle = '#9aa7b4'; g.font = '12px sans-serif'; g.textAlign = 'center'; g.fillText('COOLER', 150, 156); }
-    }
+    base(); if (down && last && performance.now() - hold0 > 160 && phase === 'draw') { const d = dots[dots.length - 1]; if (d && d.r < 16) { d.r += 0.12; area += 2 * Math.PI * d.r * 0.12; gauge(); } }
+    const f = grow(); g.save(); g.beginPath(); g.rect(14, 14, 272, 272); g.clip(); dots.forEach(d => dot(d, f)); g.restore();
+    if (phase === 'press' && cool < 1) { g.fillStyle = `rgba(80,92,108,${0.95 - cool * 0.9})`; g.beginPath(); g.roundRect(30, 30, 240, 240, 14); g.fill(); g.fillStyle = '#9aa7b4'; g.font = '12px sans-serif'; g.textAlign = 'center'; g.fillText('COOLER', 150, 156); }
     raf = requestAnimationFrame(draw);
   };
   draw(); cv.addEventListener('contextmenu', e => e.preventDefault());
   const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 300 / r.width, (e.clientY - r.top) * 300 / r.height]; };
-  cv.addEventListener('pointerdown', e => { if (phase !== 'dot') return; const [x, y] = pos(e); if (amount === 0) { px = x; py = y; } hold = true; t0 = performance.now() - (amount / 38) * 1000; cv.setPointerCapture(e.pointerId); play('tap'); });
-  const up = () => { if (!hold) return; hold = false; root.querySelector('#pm').disabled = amount < 4; api.say(amount < 14 ? 'A little thin. Hold longer.' : amount < 44 ? 'Looks like a pea. Nice.' : amount < 80 ? 'That is a lot of paste.' : 'Far too much paste.'); };
+  const add = (x, y, r) => { if (dots.length > 900) return; dots.push({ x, y, r }); area += Math.PI * r * r; gauge(); };
+  cv.addEventListener('pointerdown', e => { if (phase !== 'draw' || locked) return; const [x, y] = pos(e); down = true; last = [x, y]; hold0 = performance.now(); add(x, y, 3.2); cv.setPointerCapture(e.pointerId); play('tap'); });
+  cv.addEventListener('pointermove', e => { if (!down || phase !== 'draw') return; const [x, y] = pos(e), d = Math.hypot(x - last[0], y - last[1]); if (d < 3) return; hold0 = performance.now(); const n = Math.ceil(d / 3); for (let i = 1; i <= n; i++) add(last[0] + (x - last[0]) * i / n, last[1] + (y - last[1]) * i / n, 3.2); last = [x, y]; tickHold(60); play('hiss'); });
+  const up = () => { if (!down) return; down = false; last = null; root.querySelector('#pm').disabled = area < 40; const u = area / IDEAL; api.say(u < 0.25 ? 'Very little paste. Draw more.' : u < 0.45 ? 'A thin layer. A bit more.' : u < 1.1 ? 'Good amount. Mount the cooler when ready.' : 'That is a lot of paste.'); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  root.querySelector('#pr').onclick = () => { amount = 0; phase = 'dot'; spread = 0; cool = 0; root.querySelector('#pm').disabled = true; api.say('Wiped clean with isopropyl alcohol.'); play('whoosh'); };
+  root.querySelector('#pr').onclick = () => { dots = []; area = 0; phase = 'draw'; spread = 0; cool = 0; gauge(); root.querySelector('#pm').disabled = true; api.say('Wiped clean with isopropyl alcohol. The paste you used is gone.'); play('whoosh'); };
+  const showShop = () => {
+    if (!opt.options || !opt.options.length) return; shop.hidden = false;
+    shop.innerHTML = `<p class="muted small"><b>No thermal paste in your rack.</b> Buy a tube to continue:</p>` + opt.options.map(o => `<button class="btn sm" data-p="${o.pid}">${o.name} · ${o.price}</button>`).join(' ');
+    shop.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; if (opt.buy(b.dataset.p)) { have = true; locked = false; shop.hidden = true; play('buy'); api.say('Tube bought. Draw your paste.'); } else { play('err'); api.say('Not enough cash for that one.'); } };
+  };
+  if (!have) { showShop(); api.say('You need a tube of paste first.'); }
   root.querySelector('#pm').onclick = async e => {
-    if (phase !== 'dot' || amount < 4) return; phase = 'press'; e.target.disabled = true; play('whoosh');
+    if (phase !== 'draw' || area < 40) return; phase = 'press'; e.target.disabled = true; play('whoosh');
     const t = performance.now(); await new Promise(r => { const k = () => { const u = clamp((performance.now() - t) / 900, 0, 1); spread = 1 - (1 - u) * (1 - u); cool = u; if (u < 1) requestAnimationFrame(k); else r(); }; k(); });
-    // quality: how much of the spreader is covered, minus paste that squeezes out over the edge, minus an off-centre dot
-    const r = radius() + (Math.sqrt(amount) * 7 + 10); const cx = px, cy = py; let cov = 0, over = 0, n = 0;
-    for (let i = 0; i < 400; i++) { const x = IHS.x + Math.random() * IHS.w, y = IHS.y + Math.random() * IHS.h; n++; if (Math.hypot(x - cx, y - cy) < r) cov++; }
-    const edge = Math.max(0, Math.hypot(cx - 150, cy - 150) + r - 128); over = clamp(edge / 60, 0, 1);
-    const coverage = cov / n, q = clamp(coverage * 0.9 + 0.1 - over * 0.35 - (r > 150 ? 0.15 : 0), 0.15, 1);
-    api.say(q > 0.9 ? 'Even coverage. Perfect.' : coverage < 0.7 ? 'Bare corners. It will run hot.' : over > 0.3 ? 'Paste squeezed onto the socket. Messy.' : 'Good enough.'); play(q > 0.85 ? 'success' : 'tap'); cancelAnimationFrame(raf);
+    const f = grow(); let cov = 0, n = 0; for (let i = 0; i < 500; i++) { const x = IHS.x + Math.random() * IHS.w, y = IHS.y + Math.random() * IHS.h; n++; if (dots.some(d => Math.hypot(x - d.x, y - d.y) < d.r * f)) cov++; }
+    const out = dots.filter(d => d.x - d.r * f < IHS.x - 6 || d.x + d.r * f > IHS.x + IHS.w + 6 || d.y - d.r * f < IHS.y - 6 || d.y + d.r * f > IHS.y + IHS.h + 6).length / Math.max(1, dots.length);
+    const used = area / IDEAL, coverage = cov / n, q = clamp(coverage * 0.92 + 0.08 - out * 0.4 - (used > 1.5 ? 0.18 : 0), 0.15, 1);
+    api.say(q > 0.9 ? 'Even coverage. Perfect.' : coverage < 0.7 ? 'Bare patches. It will run hot.' : out > 0.25 ? 'Paste squeezed onto the socket. Messy.' : 'Good enough.'); play(q > 0.85 ? 'success' : 'tap'); cancelAnimationFrame(raf);
     setTimeout(() => api.finish(q), 1100);
   };
   const stop = new MutationObserver(() => { if (!document.body.contains(root)) { cancelAnimationFrame(raf); stop.disconnect(); } }); stop.observe(document.body, { childList: true });
@@ -116,23 +121,23 @@ export const playPaste = () => open('Apply thermal paste', 'Press and hold on th
 
 // ---------------------------------------------------------------- screws (cross pattern)
 // Hold a screw to turn it. Stop in the green band: loose is wobbly, over-tightened strips the thread.
-export const playScrews = () => open('Mount it down', 'Tighten the screws in numbered order (a cross pattern). Hold a screw to turn it and let go in the green band.', '<svg viewBox="0 0 300 260" class="msvg" id="ss"></svg>', (root, api) => {
+export const playScrews = () => open('Mount it down', 'Tighten the screws in numbered order (a cross pattern). Yellow screws are still to do. Hold one to turn it and let go when it says snug. Done screws turn green.', '<svg viewBox="0 0 300 260" class="msvg" id="ss"></svg>', (root, api) => {
   const svg = root.querySelector('#ss'); const pos = [[70, 60], [230, 200], [230, 60], [70, 200]];
   svg.innerHTML = `<rect x="30" y="20" width="240" height="220" rx="12" fill="#2b323c" stroke="#46515f"/><rect x="100" y="80" width="100" height="100" rx="8" fill="#1a2028" stroke="#46515f"/><text x="150" y="134" text-anchor="middle" font-size="11" fill="#7d8b9a">COOLER PLATE</text>`;
   let next = 0, score = 0, wrong = 0; const tally = [];
   pos.forEach(([x, y], i) => {
     const gr = document.createElementNS(NS, 'g'); gr.style.cursor = 'pointer';
-    gr.innerHTML = `<circle cx="${x}" cy="${y}" r="26" fill="none" stroke="#2a323d" stroke-width="5"/><path id="a${i}" d="" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linecap="round"/><path d="M${x + 0.1} ${y - 20.5}A20.5 20.5 0 0 1 ${x + 14} ${y - 15}" stroke="#3ddc97" stroke-width="5" fill="none" opacity="0"/>
+    gr.innerHTML = `<circle cx="${x}" cy="${y}" r="26" fill="none" stroke="#f5c518" stroke-opacity=".55" stroke-width="5" id="t${i}"/><path id="a${i}" d="" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linecap="round"/><path d="M${x + 0.1} ${y - 20.5}A20.5 20.5 0 0 1 ${x + 14} ${y - 15}" stroke="#3ddc97" stroke-width="5" fill="none" opacity="0"/>
       <g id="h${i}" transform="rotate(0 ${x} ${y})"><circle cx="${x}" cy="${y}" r="15" fill="#8a96a3" stroke="#cdd6df" stroke-width="2"/><path d="M${x - 9} ${y}h18M${x} ${y - 9}v18" stroke="#2b323c" stroke-width="3"/></g><text x="${x}" y="${y + 44}" text-anchor="middle" font-size="12" fill="#cdd6df">${i + 1}</text>`;
     svg.appendChild(gr);
     const arc = gr.querySelector('#a' + i), head = gr.querySelector('#h' + i); let p = 0, hold = false, t0 = 0, raf, locked = false;
     const arcPath = v => { const a = -Math.PI / 2 + v * Math.PI * 2 * 0.999, ex = x + 26 * Math.cos(a), ey = y + 26 * Math.sin(a); return v < 0.01 ? '' : `M${x} ${y - 26}A26 26 0 ${v > 0.5 ? 1 : 0} 1 ${ex} ${ey}`; };
-    const tick = () => { if (!hold) return; p = clamp((performance.now() - t0) / 1500, 0, 1); head.setAttribute('transform', `rotate(${p * 720} ${x} ${y})`); arc.setAttribute('d', arcPath(p)); arc.setAttribute('stroke', p < 0.65 ? '#22d3ee' : p < 0.92 ? '#3ddc97' : '#ff6b6b'); if (Math.floor(p * 12) !== tick.last) { tick.last = Math.floor(p * 12); play('screw'); } if (p >= 1) endHold(); else raf = requestAnimationFrame(tick); };
+    const tick = () => { if (!hold) return; p = clamp((performance.now() - t0) / 1500, 0, 1); head.setAttribute('transform', `rotate(${p * 720} ${x} ${y})`); arc.setAttribute('d', arcPath(p)); arc.setAttribute('stroke', p < 0.92 ? '#f5c518' : '#ff6b6b'); if (p >= 0.65 && p < 0.92) api.say('Snug zone: let go now');  if (Math.floor(p * 12) !== tick.last) { tick.last = Math.floor(p * 12); play('screw'); } if (p >= 1) endHold(); else raf = requestAnimationFrame(tick); };
     const endHold = () => {
       if (!hold) return; hold = false; cancelAnimationFrame(raf); if (locked) return;
       if (i !== next) { wrong++; api.say('Wrong order. Follow the numbers.'); play('err'); p = 0; head.setAttribute('transform', `rotate(0 ${x} ${y})`); arc.setAttribute('d', ''); return; }
       if (p < 0.65) { api.say('Too loose. It would wobble. Turn it more.'); play('err'); return; }
-      locked = true; const s = p <= 0.92 ? 1 : 0.35; tally.push(s); next++; arc.setAttribute('stroke', s === 1 ? '#3ddc97' : '#ff6b6b'); api.say(s === 1 ? `Screw ${i + 1} snug (${next}/4)` : `Screw ${i + 1} over-tightened. The thread is damaged.`); play(s === 1 ? 'clack' : 'err');
+      locked = true; const s = p <= 0.92 ? 1 : 0.35; tally.push(s); next++; arc.setAttribute('stroke', s === 1 ? '#3ddc97' : '#ff6b6b'); gr.querySelector('#t' + i).setAttribute('stroke', s === 1 ? '#3ddc97' : '#ff6b6b'); gr.querySelector('#t' + i).setAttribute('stroke-opacity', '.9'); api.say(s === 1 ? `Screw ${i + 1} snug (${next}/4)` : `Screw ${i + 1} over-tightened. The thread is damaged.`); play(s === 1 ? 'clack' : 'err');
       if (next >= 4) setTimeout(() => api.finish(tally.reduce((a, b) => a + b, 0) / 4 - 0.08 * wrong), 450);
     };
     gr.addEventListener('pointerdown', e => { if (locked) return; hold = true; t0 = performance.now() - p * 1500; gr.setPointerCapture(e.pointerId); tick.last = -1; raf = requestAnimationFrame(tick); });
@@ -283,3 +288,31 @@ export const playSocket = () => open('Seat the processor', 'Rotate the chip unti
   svg.addEventListener('pointerdown', e => { if (!placed || lever >= 1) return; const p = svgPt(svg, e); if (p.x < 190) return; lever = 1; play('lever'); draw(); api.say('Locked down. The processor is secure.'); setTimeout(() => { play('success'); api.finish(1 - 0.2 * wrong); }, 500); });
   draw();
 });
+
+// ---------------------------------------------------------------- M.2 drive and Wi-Fi card (direct-to-board parts)
+// 1 drag the part to its slot  2 press it home  3 secure it (screw for M.2, two antenna leads for Wi-Fi)
+export const playCard = kind => {
+  const M2 = kind === 'm2', title = M2 ? 'Fit the M.2 drive' : 'Fit the Wi-Fi card';
+  const hint = M2 ? 'Drag the drive to the slot, press it flat, then hold the screw until it is snug.' : 'Drag the card to the slot, press it home, then clip on both antenna leads.';
+  return open(title, hint, '<svg viewBox="0 0 300 220" class="msvg" id="cd"></svg><div class="btns"><button class="btn primary" id="cdbtn" disabled>Press down</button></div>', (root, api) => {
+    const svg = root.querySelector('#cd'), btn = root.querySelector('#cdbtn'); const W = M2 ? 110 : 90, H = M2 ? 22 : 30, SX = M2 ? 150 : 150, SY = M2 ? 100 : 110;
+    svg.innerHTML = `<rect x="10" y="10" width="280" height="200" rx="12" fill="#10301f" stroke="#1d5a3a"/>
+      <rect x="${SX - 6}" y="${SY - 6}" width="${W + 12}" height="${H + 12}" rx="5" fill="#0a1a12" stroke="#22d3ee" stroke-width="1.5" class="pulsock"/><text x="${SX + W / 2}" y="${SY + H + 22}" text-anchor="middle" font-size="9" fill="#7d8b9a">${M2 ? 'M.2 SLOT' : 'WI-FI SLOT'}</text>
+      ${M2 ? `<circle cx="${SX + W + 14}" cy="${SY + H / 2}" r="6" fill="none" stroke="#e0a030" stroke-dasharray="2 2" id="st"/>` : `<circle cx="${SX - 20}" cy="${SY - 24}" r="5" fill="#3b4d44" id="an0"/><circle cx="${SX + W + 20}" cy="${SY - 24}" r="5" fill="#3b4d44" id="an1"/>`}`;
+    const card = document.createElementNS(NS, 'g'); card.style.cursor = 'grab';
+    card.innerHTML = `<rect width="${W}" height="${H}" rx="3" fill="${M2 ? '#3b2f55' : '#1e2b3a'}" stroke="${M2 ? '#7f6bb3' : '#4d7fb3'}" stroke-width="2"/>${M2 ? '<rect x="6" y="4" width="26" height="14" rx="2" fill="#16121f"/><rect x="38" y="4" width="26" height="14" rx="2" fill="#16121f"/>' : '<rect x="6" y="6" width="30" height="18" rx="2" fill="#0d1620"/><circle cx="W-12" cy="9" r="3" fill="#7fb1e6"/>'.replace('W-12', W - 12)}<rect x="-8" y="-8" width="${W + 16}" height="${H + 16}" fill="transparent"/>`;
+    svg.appendChild(card); let x = 30, y = 164, step = 0, drag = null, tilt = M2 ? 28 : 0, held = 0, ants = 0;
+    const draw = () => card.setAttribute('transform', `translate(${x},${y}) rotate(${tilt} ${W} ${H / 2})`); draw();
+    card.addEventListener('pointerdown', e => { if (step !== 0) return; const p = svgPt(svg, e); drag = { dx: p.x - x, dy: p.y - y }; card.setPointerCapture(e.pointerId); play('tap'); });
+    card.addEventListener('pointermove', e => { if (!drag) return; const p = svgPt(svg, e); x = clamp(p.x - drag.dx, 0, 300 - W); y = clamp(p.y - drag.dy, 0, 220 - H); draw(); });
+    const drop = () => { if (!drag) return; drag = null; if (Math.hypot(x - SX, y - SY) < 30) { x = SX; y = SY; draw(); step = 1; play('snap'); btn.disabled = false; api.say(M2 ? 'In at an angle. Now press it flat.' : 'Card is in the slot. Press it home.'); } else api.say('Drag it onto the glowing slot.'); };
+    card.addEventListener('pointerup', drop); card.addEventListener('pointercancel', drop);
+    let pr = 0, raf = 0, pressing = false;
+    const loop = () => { if (!pressing) return; pr = Math.min(1, pr + 0.035); tilt = M2 ? 28 * (1 - pr) : 0; y = SY + (M2 ? 0 : -6 * (1 - pr)); draw(); if (pr >= 1) { pressing = false; step = 2; play('seat'); btn.disabled = M2 ? false : true; btn.textContent = M2 ? 'Hold to tighten' : 'Seated'; api.say(M2 ? 'Flat and seated. Hold the button to tighten the screw.' : 'Seated. Tap both antenna dots.'); if (!M2) { for (const k of [0, 1]) { const c = svg.querySelector('#an' + k); c.style.cursor = 'pointer'; c.setAttribute('fill', '#e0a030'); c.setAttribute('r', 9); c.onclick = () => { if (c.dataset.on) return; c.dataset.on = 1; c.setAttribute('fill', '#3ddc97'); play('snap'); if (++ants === 2) { play('success'); setTimeout(() => api.finish(1), 450); } }; } } return; } raf = requestAnimationFrame(loop); };
+    const down = () => { if (step === 1) { pressing = true; play('clack'); raf = requestAnimationFrame(loop); } else if (step === 2 && M2) { held = performance.now(); tight(); } };
+    const stop = () => { if (step === 1) { pressing = false; cancelAnimationFrame(raf); } else if (step === 2 && M2 && held) { const p = clamp((performance.now() - held) / 1200, 0, 1.2); held = 0; loopOff(); if (p < 0.6) { api.say('Too loose. Hold longer.'); play('err'); } else { const s = svg.querySelector('#st'); s.setAttribute('fill', p <= 1 ? '#3ddc97' : '#ff6b6b'); s.removeAttribute('stroke-dasharray'); play(p <= 1 ? 'clack' : 'err'); api.say(p <= 1 ? 'Snug. M.2 drive fitted.' : 'Over-tightened a little, but it holds.'); step = 3; setTimeout(() => api.finish(p <= 1 ? 1 : 0.75), 500); } } };
+    const tight = () => { if (!held) return; if (Math.floor((performance.now() - held) / 100) !== tight.k) { tight.k = Math.floor((performance.now() - held) / 100); play('screw'); } requestAnimationFrame(tight); };
+    btn.addEventListener('pointerdown', down); btn.addEventListener('pointerup', stop); btn.addEventListener('pointercancel', stop); btn.addEventListener('pointerleave', stop);
+    root.addEventListener('contextmenu', e => e.preventDefault());
+  });
+};

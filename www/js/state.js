@@ -1,4 +1,4 @@
-import { BY_ID, PARTS, TIERS, SLOTS, MULTI, released, setClock } from './parts.js';
+import { BY_ID, PARTS, byCat, TIERS, SLOTS, MULTI, released, setClock } from './parts.js';
 import * as MK from './market.js';
 import { fitReason, invalidSlots, powerDraw, totalRam, totalStorage, hasSSD, styleScore, hasWifi } from './compat.js';
 import { benchmark } from './sim.js';
@@ -22,7 +22,7 @@ const fresh = () => ({
   daily: { last: '', streak: 0 }, settings: { ...DEFAULT_SETTINGS },
   feed: { updated: null, fx: 120, items: {}, hist: {}, source: 'bundled' },
 });
-export const newBuild = () => ({ case: null, mobo: null, cpu: null, cooler: null, gpu: null, psu: null, ram: [], drives: [], fans: [], net: null, rgb: null, os: null, pasteQ: 0.85, tidy: 0, dust: 0, oc: { cpu: 0, gpu: 0 }, powered: false, look: { rgb: '#00e5ff' }, bios: { xmp: false, curve: 'balanced', rebar: false, drv: 0, bad: false }, osOk: null, asm: { screws: false, cables: false, paste: false } });
+export const newBuild = () => ({ case: null, mobo: null, cpu: null, cooler: null, gpu: null, psu: null, ram: [], drives: [], fans: [], net: null, rgb: null, os: null, pasteQ: 0.85, tidy: 0, dust: 0, oc: { cpu: 0, gpu: 0 }, powered: false, leds: null, look: { rgb: '#00e5ff' }, bios: { xmp: false, curve: 'balanced', rebar: false, drv: 0, bad: false }, osOk: null, asm: { screws: false, cables: false, paste: false } });
 
 export function load() {
   try { const raw = localStorage.getItem(KEY); S = raw ? { ...fresh(), ...JSON.parse(raw) } : fresh(); } catch { S = fresh(); }
@@ -163,12 +163,12 @@ export function install(slot, uid, force = false) {
   if (slot !== 'case' && slot !== 'mobo' && pend.some(x => x.id === 'screws')) { toast('Screw the board in first', 'bad'); sfx('err'); return false; }
   if (slot === 'cooler' && pend.some(x => x.id === 'paste')) { toast('Apply thermal paste before the cooler', 'bad'); sfx('err'); return false; }
   const wasCables = !!(asmOf(b).cables && b.psu), replaced = !MULTI.includes(slot) && !!b[slot];
-  b.powered = false; resetAsm(slot);
+  b.powered = false; b.leds = null; if (['mobo', 'cpu', 'gpu'].includes(slot)) b.oc = { cpu: 0, gpu: 0 }; resetAsm(slot);
   if (MULTI.includes(slot)) b[key(slot)].push(uid); else b[slot] = uid;
   if (slot === 'cpu') b.pasteQ = 0.85;
   const ej = pruneBuild();
   sfx('clack'); save();
-  if (!force && hooks.installed) hooks.installed(slot, { wasCables, replaced });
+  if (!force && hooks.installed) hooks.installed(slot, { wasCables, replaced, part });
   if (ej.length) toast(`${ej.length} part(s) no longer fit and were removed`, 'warn');
   return true;
 }
@@ -201,7 +201,7 @@ export function pruneBuild() {
   return out;
 }
 export function remove(slot, uid) {
-  const b = S.build; b.powered = false; resetAsm(slot);
+  const b = S.build; b.powered = false; b.leds = null; if (['mobo', 'cpu', 'gpu'].includes(slot)) b.oc = { cpu: 0, gpu: 0 }; resetAsm(slot);
   if (MULTI.includes(slot)) b[key(slot)] = b[key(slot)].filter(u => u !== uid); else b[slot] = null;
   const ej = pruneBuild();
   if (slot === 'cpu') b.pasteQ = 0.85;
@@ -216,11 +216,19 @@ export const hasPaste = () => S.inv.some(i => BY_ID[i.pid].cat === 'paste');
  *  A tube from the rack is used if you own one (better quality), otherwise the paste that comes with the cooler. */
 export function applyPaste(q) {
   if (!S.build.cpu) return false;
-  const it = S.inv.find(i => BY_ID[i.pid].cat === 'paste');
-  const grade = it ? BY_ID[it.pid].grade : 0.95; if (it) S.inv = S.inv.filter(i => i !== it);
-  asmOf(S.build).paste = true; S.build.pasteQ = Math.min(1, q * grade + 0.04); S.build.powered = false; save(); return S.build.pasteQ;
+  const it = S.inv.find(i => BY_ID[i.pid].cat === 'paste'); if (!it) return fail('You have no thermal paste. Buy a tube first.');
+  const grade = BY_ID[it.pid].grade; S.inv = S.inv.filter(i => i !== it);
+  asmOf(S.build).paste = true; S.build.pasteQ = Math.min(1, q * grade + 0.04); S.build.powered = false; S.build.leds = null; save(); return S.build.pasteQ;
 }
-export function setTidy(q) { S.build.tidy = Math.max(0, Math.min(1, q)); S.build.powered = false; save(); }
+/** Operating systems are installed at boot (or from the BIOS), never by hand on the rig. */
+export function osOwned() { return S.inv.filter(i => BY_ID[i.pid].cat === 'os' && i.uid !== S.build.os).map(i => ({ uid: i.uid, pid: i.pid, name: BY_ID[i.pid].name, win: !!BY_ID[i.pid].win })); }
+export function osShop() { return byCat('os').filter(p => released(p)).map(p => ({ pid: p.id, name: p.name, win: !!p.win, price: priceUSD(p.id) })); }
+export function setOS(uid) {
+  const it = invItem(uid); if (!it || BY_ID[it.pid].cat !== 'os') return null;
+  S.build.os = uid; S.build.osOk = null; S.build.powered = false; save(false); return partOf(it);
+}
+export function pasteShop() { return byCat('paste').map(p => ({ pid: p.id, name: p.name, price: priceUSD(p.id) })).sort((a, b) => a.price - b.price).slice(0, 3); }
+export function setLeds(l) { S.build.leds = l; save(false); }export function setTidy(q) { S.build.tidy = Math.max(0, Math.min(1, q)); S.build.powered = false; save(); }
 export function setRgb(hex) { S.build.look.rgb = hex; save(); }
 
 // ---------- sell a finished PC / mining ----------

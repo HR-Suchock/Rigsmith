@@ -1,4 +1,5 @@
 // Bank, black market, AI lab, certification contracts and BIOS tuning. All fictional gameplay systems.
+import * as IB from './inbox.js';
 import * as G from './state.js';
 import { BY_ID, byCat } from './parts.js';
 import { benchmark, GAMES } from './sim.js';
@@ -84,7 +85,7 @@ export function deposit(amt) { const b = X().bank; amt = Math.round(amt * 100) /
 export function withdraw(amt) { const b = X().bank; amt = Math.round(amt * 100) / 100; if (!(amt > 0)) return G.fail('Enter an amount'); if (amt > b.savings + 0.001) return G.fail('That is more than your savings'); b.savings = Math.max(0, b.savings - amt); S().money += amt; tx('Withdrawal', amt); G.sfx('cash'); G.toast('Withdrawn', 'good'); G.save(); return true; }
 export const setMode = m => { X().bank.mode = m; G.save(); };
 function monthEnd() {
-  const b = X().bank, s = S();
+  const b = X().bank, s = S(); const sv0 = b.savings, cash0 = s.money, miss = [];
   // savings interest, capped
   const earn = Math.round(Math.min(b.savings, SAVINGS_CAP) * SAVINGS_RATE * 100) / 100; if (earn > 0) { b.savings += earn; tx('Savings interest', earn); }
   let clean = true;
@@ -95,7 +96,7 @@ function monthEnd() {
       const interest = Math.round(c.used * def.apr * 100) / 100; c.used += interest; tx(def.name + ' interest', -interest);
       const min = Math.min(Math.ceil(c.used), Math.max(10, Math.ceil(c.used * 0.1)));
       if (s.money >= min) { s.money -= min; c.used = Math.max(0, c.used - min); tx(def.name + ' minimum payment', -min); }
-      else { const fee = def.id === 'quantum' ? 0 : 15; c.used += fee; b.score = clamp(b.score - 25, 300, 850); clean = false; G.toast(`Missed the ${def.name} minimum payment. Late fee ${G.fmt0(fee)}`, 'bad'); }
+      else { const fee = def.id === 'quantum' ? 0 : 15; c.used += fee; b.score = clamp(b.score - 25, 300, 850); clean = false; miss.push(`${def.name} minimum payment missed. Late fee ${G.fmt0(fee)}.`); G.toast(`Missed the ${def.name} minimum payment. Late fee ${G.fmt0(fee)}`, 'bad'); }
     }
   }
   for (const l of [...b.loans]) {
@@ -103,7 +104,7 @@ function monthEnd() {
     const inst = Math.min(Math.ceil(l.owed + l.owed * l.rate), loanInstallment(l)), interest = l.owed * l.rate;
     if (s.money >= inst) { s.money -= inst; l.owed = Math.max(0, l.owed + interest - inst); l.paid++; tx(l.name + ' installment', -inst); l.missed = Math.max(0, l.missed - 0.0); }
     else {
-      l.owed += interest; l.missed++; const fee = Math.round(inst * 0.05); l.owed += fee; b.score = clamp(b.score - 35, 300, 850); clean = false; G.toast(`Missed a ${l.name} installment. Late fee ${G.fmt0(fee)}`, 'bad');
+      l.owed += interest; l.missed++; const fee = Math.round(inst * 0.05); l.owed += fee; b.score = clamp(b.score - 35, 300, 850); clean = false; miss.push(`${l.name} installment of ${G.fmt0(inst)} missed (${l.missed} in a row). Late fee ${G.fmt0(fee)}.${l.missed >= 2 ? ' Collections may act next month.' : ''}`); G.toast(`Missed a ${l.name} installment. Late fee ${G.fmt0(fee)}`, 'bad');
       if (l.missed >= 3) { const cut = Math.round(s.money * 0.4); s.money -= cut; l.owed = Math.max(0, l.owed - cut); const cand = s.inv.filter(i => !G.isInstalled(i.uid)); if (cand.length) { const it = cand[G.hash('seize', G.day()) % cand.length]; s.inv = s.inv.filter(i => i !== it); G.toast(`Collections took ${G.fmt0(cut)} and a ${BY_ID[it.pid].name}`, 'bad'); } else G.toast(`Collections took ${G.fmt0(cut)}`, 'bad'); l.missed = 1; b.score = clamp(b.score - 30, 300, 850); }
     }
     if (l.paid >= l.months && l.owed > 0.5) { /* term over: remaining balance rolls on */ }
@@ -111,8 +112,22 @@ function monthEnd() {
   }
   if (clean && (b.cards.some(c => c.used > 0) || b.loans.length)) b.score = clamp(b.score + 3, 300, 850);
   const ratio = creditUsed() / (creditLimit() || 1); if (creditLimit() && ratio > 0.8) b.score = clamp(b.score - 5, 300, 850);
+  // text messages from the bank: a statement every month, and an alert for every missed payment
+  const owed = b.loans.reduce((n, l) => n + l.owed, 0), card = creditUsed();
+  IB.sms('Rigsmith Bank', `Statement ${G.dateText(G.day())}. Savings ${G.fmt0(b.savings)}${b.savings - sv0 > 0.5 ? ` (interest +${G.fmt0(b.savings - sv0)})` : ''}. Cash on hand ${G.fmt0(s.money)} (was ${G.fmt0(cash0)}). Card balance ${G.fmt0(card)}. Loans owed ${G.fmt0(owed)}. Credit score ${b.score}.`, 45);
+  miss.forEach(t => IB.sms('Rigsmith Bank ALERT', 'Payment missed: ' + t + ` Credit score now ${b.score}.`, 45));
+  b.warned = null;
 }
-function bankDay() { const b = X().bank, m = Math.floor(G.day() / MONTH); if (b.month == null) { b.month = m; return; } if (m > b.month) monthEnd(); b.month = m; }
+/** A reminder a few days before the next statement, when something will be taken from your cash. */
+function payWarn() {
+  const b = X().bank, s = S(), m = Math.floor(G.day() / MONTH), left = (m + 1) * MONTH - G.day(); if (left > 3 || b.warned === m) return;
+  let due = 0; const lines = [];
+  for (const l of b.loans) { if (G.day() - (l.since ?? -99) < 10) continue; const inst = Math.min(Math.ceil(l.owed + l.owed * l.rate), loanInstallment(l)); due += inst; lines.push(`${l.name} ${G.fmt0(inst)}`); }
+  for (const c of b.cards) { if (c.used > 0.5) { const min = Math.min(Math.ceil(c.used), Math.max(10, Math.ceil(c.used * 0.1))); due += min; lines.push(`${(CARDS.find(k => k.id === c.id) || {}).name || 'Card'} minimum ${G.fmt0(min)}`); } }
+  if (due <= 0) return; b.warned = m;
+  IB.sms(s.money < due ? 'Rigsmith Bank ALERT' : 'Rigsmith Bank', s.money < due ? `Low balance warning: ${G.fmt0(due)} is due in ${left} day${left === 1 ? '' : 's'} (${lines.join(', ')}) but you only have ${G.fmt0(s.money)} in cash. Add funds to avoid late fees.` : `Payment reminder: ${G.fmt0(due)} will be taken in ${left} day${left === 1 ? '' : 's'} (${lines.join(', ')}).`, 10);
+}
+function bankDay() { const b = X().bank, m = Math.floor(G.day() / MONTH); if (b.month == null) { b.month = m; return; } if (m > b.month) monthEnd(); b.month = m; payWarn(); }
 // ------------------------------------------------------------------ black market
 export const BM_MIN_LEVEL = 4;
 export const heat = () => X().bm.heat;
@@ -223,6 +238,23 @@ export function advise(kind, budget = 800) {
     if (wantGpu && gpus[0]) out.push(`Best value upgrade under ${G.fmt0(budget)}: ${gpus[0].name} for ${G.fmt0(G.priceUSD(gpus[0].id))}. About +${Math.round((gpus[0].perf / v.gpu.perf - 1) * 100)}% graphics.`);
     else if (cpus[0]) out.push(`Best value upgrade under ${G.fmt0(budget)}: ${cpus[0].name} for ${G.fmt0(G.priceUSD(cpus[0].id))}. It fits your ${v.mobo.socket} board.`);
     else out.push('Nothing in your budget beats what you have. Save up, or check the used market.');
+  } else if (kind === 'cooling') {
+    out.push(`CPU ${bm.temps.cpu}°C, GPU ${bm.temps.gpu}°C under load. ${bm.throttled ? 'Thermal throttling is costing you performance.' : 'No throttling.'}`);
+    out.push(`Power: ${bm.draw} W of ${v.psu.watts} W (${Math.round(bm.draw / v.psu.watts * 100)}% load).${bm.draw > v.psu.watts * 0.8 ? ' Too tight. Fit a bigger PSU.' : ' Healthy headroom.'}`);
+    const b = S().build; out.push(`Airflow: ${v.fans.length} case fan${v.fans.length === 1 ? '' : 's'}, cable tidiness ${Math.round((b.tidy || 0) * 100)}%, dust ${Math.round((b.dust || 0) * 100)}%, paste quality ${Math.round((b.pasteQ || 0) * 100)}%.`);
+    out.push(`Estimated noise ${noise(v)} dB.`);
+    if (bm.temps.cpu > 80) out.push('Tip: fresh paste, a bigger cooler, or turbo fan curve in the BIOS.'); if ((b.dust || 0) > 0.4) out.push('Tip: clean the dust at the repair desk.');
+  } else if (kind === 'value') {
+    const cost = G.buildCost(v), val = G.pcValue(v, bm);
+    out.push(`Parts cost about ${G.fmt0(cost)}. A buyer would pay roughly ${G.fmt0(val)} today.`); out.push(val > cost * 1.1 ? 'This PC sells for a profit.' : 'Selling now would not cover the parts. Build for an order instead.');
+    out.push(`Rigmark score ${bm.score.toLocaleString()}: ${G.fmt0(cost / Math.max(1, bm.score) * 1000)} per 1,000 points.`);
+  } else if (kind === 'games') {
+    const rows = GAMES.map(g => [g.name, bm.fps[g.id][1440]]).sort((a, b) => b[1] - a[1]);
+    out.push('Frame rate at 1440p:'); rows.forEach(([n, f]) => out.push(`${n}: ${f} fps${f >= 60 ? '' : f >= 30 ? ' (playable)' : ' (too slow)'}`));
+  } else if (kind === 'details') {
+    out.push(`CPU: ${v.cpu.name}, ${v.cpu.cores} cores.`); out.push(`Graphics: ${v.gpu ? v.gpu.name + ', ' + v.gpu.vram + ' GB' : 'integrated'}.`);
+    out.push(`Memory: ${v.ram.reduce((n, r) => n + r.gb, 0)} GB ${v.ram[0] ? v.ram[0].type : ''}.`); out.push(`Storage: ${v.drives.map(d => d.name).join(', ') || 'none'}.`);
+    out.push(`Board: ${v.mobo.name} (${v.mobo.form}). Case: ${v.case ? v.case.name : 'none'}. PSU: ${v.psu.watts} W ${v.psu.eff || ''}.`); out.push(`System: ${v.os ? v.os.name : 'not installed yet'}. Wi-Fi: ${v.net || (v.mobo && v.mobo.wifi) ? 'yes' : 'no'}.`);
   } else if (kind === 'ai') {
     for (const m of MODELS) { const t = tokensPerSec(v, m); out.push(`${m.name}: ${t.tps ? t.tps + ' tokens/s' : 'does not fit'} (${t.mode})`); }
     out.push('More graphics memory matters most for AI. Bandwidth decides the speed.');
@@ -354,6 +386,18 @@ export const STORY = [
   { t: 'Chapter 6: The machine room', story: 'AI labs are renting any spare GPU they can find. A PC that sleeps at night could pay your rent.', goal: 'Lease a PC in the AI Lab or run a mining rig', ok: s => (s.ai.nodes.length + s.miners.length) >= 1 || s.stats.leased >= 1, prog: s => ((s.ai.nodes.length + s.miners.length) ? 'Running' : 'Not yet'), pay: 3000, xp: 220 },
   { t: 'Chapter 7: Big contracts', story: 'A company wants twenty office PCs and expects invoices, deadlines and no excuses.', goal: 'Finish a company contract', ok: s => s.co.done >= 1, prog: s => `${Math.min(1, s.co.done)}/1`, pay: 6000, xp: 320 },
   { t: 'Chapter 8: Rigsmith', story: 'The sign above the door finally has your name on it. People drive across town for a build with your name on the invoice.', goal: 'Reach level 10 and earn a 3-star repair', ok: s => G.level() >= 10 && s.stats.stars3 >= 1, prog: s => `Level ${Math.min(10, G.level())}/10`, pay: 15000, xp: 600 },
+  { t: 'Chapter 9: The benchmark kid', story: 'A teenager from the next street keeps asking what your best machine scores. He posts the numbers online. Everyone starts comparing.', goal: 'Reach a Rigmark score of 6,000', ok: s => s.stats.best >= 6000, prog: s => `${Math.min(6000, Math.round(s.stats.best))}/6000`, pay: 8000, xp: 400 },
+  { t: 'Chapter 10: The supply crunch', story: 'A shipping delay empties every distributor. Shops raise prices overnight. You buy smart and keep your customers.', goal: 'Buy 40 parts in total', ok: s => s.stats.bought >= 40, prog: s => `${Math.min(40, s.stats.bought)}/40`, pay: 9000, xp: 420 },
+  { t: 'Chapter 11: Second shift', story: 'You cannot be at the bench all day. A hired hand takes the dull jobs while you chase the big ones.', goal: 'Hire a helper or upgrade the workshop', ok: s => (s.up && Object.values(s.up).some(v => v > 0)) || (s.techs && s.techs.some(x => x > 0)), prog: s => ((s.up && Object.values(s.up).some(v => v > 0)) ? 'Done' : 'Not yet'), pay: 6000, xp: 300 },
+  { t: 'Chapter 12: Clean hands', story: 'Word reaches you that a few of your parts were hot. Police interest is a real thing. Keep your heat low and your name clean.', goal: 'Reach reputation 60', ok: s => s.rep >= 60, prog: s => `${Math.min(60, Math.round(s.rep))}/60`, pay: 12000, xp: 500 },
+  { t: 'Chapter 13: The silent hum', story: 'Rows of fans in the back room. Passive income at 3 a.m. while you sleep. Your electricity bill gets interesting.', goal: 'Lease or mine with 3 PCs at once', ok: s => (s.ai.nodes.length + s.miners.length) >= 3, prog: s => `${Math.min(3, s.ai.nodes.length + s.miners.length)}/3`, pay: 20000, xp: 600 },
+  { t: 'Chapter 14: Five-star shop', story: 'A reviewer from the city magazine drops by unannounced. He watches you work. You had better be good.', goal: 'Earn 3 perfect (3-star) repairs', ok: s => s.stats.stars3 >= 3, prog: s => `${Math.min(3, s.stats.stars3)}/3`, pay: 18000, xp: 650 },
+  { t: 'Chapter 15: Elite machines', story: 'Collectors want showpieces: custom loops, matching RGB, a legendary score. They pay for bragging rights.', goal: 'Reach a Rigmark score of 9,000', ok: s => s.stats.best >= 9000, prog: s => `${Math.min(9000, Math.round(s.stats.best))}/9000`, pay: 30000, xp: 800 },
+  { t: 'Chapter 16: The regional partner', story: 'A regional chain wants you as their preferred builder. Contracts, deadlines, no room for mistakes.', goal: 'Finish 3 company contracts', ok: s => s.co.done >= 3, prog: s => `${Math.min(3, s.co.done)}/3`, pay: 45000, xp: 900 },
+  { t: 'Chapter 17: A name on the box', story: 'Your builds ship with your own sticker on the case. Strangers recognise it.', goal: 'Sell or deliver 40 PCs in total', ok: s => (s.stats.built + s.stats.pcsSold) >= 40, prog: s => `${Math.min(40, s.stats.built + s.stats.pcsSold)}/40`, pay: 60000, xp: 1000 },
+  { t: 'Chapter 18: Level 20', story: 'The old garage is a showroom now. New kids ask to apprentice. The uncle who left you the bench would smile.', goal: 'Reach level 20', ok: s => G.level() >= 20, prog: s => `Level ${Math.min(20, G.level())}/20`, pay: 100000, xp: 1500 },
+  { t: 'Chapter 19: Legend of the bench', story: 'Magazines print your scores. The hall of fame has your name. One last challenge: a machine nobody has built.', goal: 'Reach a Rigmark score of 12,000', ok: s => s.stats.best >= 12000, prog: s => `${Math.min(12000, Math.round(s.stats.best))}/12000`, pay: 200000, xp: 2500 },
+  { t: 'Chapter 20: Rigsmith forever', story: 'The shop runs on its own and still smells of solder. You built something that outlasts the bench. The story is done. The shop keeps running.', goal: 'Reach reputation 100', ok: s => s.rep >= 99.5, prog: s => `${Math.min(100, Math.round(s.rep))}/100`, pay: 500000, xp: 5000 },
 ];
 export const storyState = () => { const s = X(), c = STORY[s.story.ch]; return { done: s.story.ch >= STORY.length, ch: c, idx: s.story.ch, ready: !!c && !!c.ok(s) }; };
 export function claimStory() {

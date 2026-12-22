@@ -373,6 +373,41 @@ FUTURE(N, [[['be200', 'Intel BE200 Wi-Fi 7 PCIe', 45, 'Wi-Fi 7']]]);
 for (const id of ['mobo:b550m', 'mobo:b850m', 'mobo:x670e', 'mobo:z890i', 'mobo:x870e', 'mobo:z790', 'mobo:z790i', 'mobo:b650i', 'mobo:z890']) list.find(p => p.id === id).wifi = true;
 for (const p of list) if (p.cat === 'mobo' && !p.wifi) p.wifi = false;
 
+
+// ---- v1.8 expansion: more cases (so big GPUs/coolers/radiators have homes), parts and licences
+CS('sff', 'Fractal Terra Small Form Factor', 190, ['ITX'], 322, 77, [240], 'SFX', 1.06, '#4a4036', { fans: 2 });
+CS('matxg', 'NZXT H5 Flow Compact', 95, ['ITX', 'mATX', 'ATX'], 365, 165, [240, 280], 'ATX', 0.9, '#2e3540', { fans: 4 });
+CS('silent', 'be quiet! Pure Base 500', 100, ['ITX', 'mATX', 'ATX'], 369, 190, [240, 280, 360], 'ATX', 1.08, '#303236', { fans: 3 });
+CS('view', 'Corsair 4000D Airflow', 105, ['ITX', 'mATX', 'ATX'], 360, 170, [240, 280, 360], 'ATX', 0.9, '#2c3138', { fans: 5, glass: true });
+CS('pro', 'Fractal Torrent Full Tower', 220, ['ITX', 'mATX', 'ATX'], 461, 188, [240, 280, 360], 'ATX', 0.78, '#262a30', { fans: 6 });
+CS('xl', 'Cooler Master HAF 700 EVO Full Tower', 500, ['ITX', 'mATX', 'ATX'], 490, 200, [240, 280, 360], 'ATX', 0.76, '#3a3f46', { fans: 9, glass: true });
+CS('old', 'Retro Beige Tower (1998)', 20, ['mATX', 'ATX'], 280, 140, [], 'ATX', 1.2, '#c9bfa6', { fans: 1 });
+
+C('r5-4500', 'AMD Ryzen 5 4500', 70, 'AM4', 6, 12, 65, 40, 36, { igpu: false });
+C('r7-5700g', 'AMD Ryzen 7 5700G', 170, 'AM4', 8, 16, 65, 54, 52);
+C('i3-14100f', 'Intel Core i3-14100F', 110, 'LGA1700', 4, 8, 110, 46, 30, { igpu: false, locked: true });
+
+M('a320m', 'Gigabyte GA-A320M-S2H', 50, 'AM4', 'DDR4', 'mATX', 1, 4, 2, false);
+M('b860m', 'MSI PRO B860M-A WiFi', 160, 'LGA1851', 'DDR5', 'mATX', 2, 4, 4, true);
+
+R('d4-16-3200-2', 'Corsair Vengeance 16GB (2x8) DDR4-3200', 40, 'DDR4', 16, 2, 3200);
+R('d4-64-3600', 'G.Skill Ripjaws V 64GB (2x32) DDR4-3600', 140, 'DDR4', 64, 2, 3600);
+
+G('gt1030', 'NVIDIA GeForce GT 1030 2GB', 80, 145, 30, 5, 2);
+G('rx7600', 'AMD Radeon RX 7600 8GB', 250, 204, 165, 36, 8);
+G('rtx5060ti', 'NVIDIA GeForce RTX 5060 Ti 16GB', 430, 244, 180, 52, 16);
+
+
+D('sata1t', 'Crucial MX500 1TB SATA SSD', 70, 'SATA', 1000, 540);
+D('nvme4t', 'Samsung 990 Pro 4TB NVMe', 330, 'NVME', 4000, 7450);
+
+K('slim', 'Noctua NH-L9i Low Profile', 50, 'air', 95, 37, ALLSOCK, 23);
+
+F('bq', 'be quiet! Silent Wings 4 120 mm', 18, 0.04, false, 16);
+F('f140', 'Noctua NF-A14 PWM 140 mm', 28, 0.055, false, 19);
+
+O('win-edu', 'Windows 11 Education', 60, true);
+
 export const PARTS = list;
 export const BY_ID = Object.fromEntries(list.map(p => [p.id, p]));
 export let clock = () => Infinity; export const setClock = f => { clock = f; };

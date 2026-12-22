@@ -64,8 +64,11 @@ assert.deepEqual(mg, [true, true, true, true], 'mini-games open');
 // tabs render
 for (const [t, s] of [['more', 'inv'], ['more', 'up'], ['more', 'market'], ['more', 'stats'], ['more', 'news']]) { await click(`.tabs [data-v=${t}]`); await click(`[data-act=moretab][data-v=${s}]`); await page.waitForTimeout(100); await shot('09-more-' + s); }
 // settings: currency
-await click('[data-act=opensettings]'); await click('[data-act=cur][data-v=BDT]'); await page.waitForFunction(() => document.querySelector('.money').innerText.includes('৳'));
+await click('[data-act=opensettings]'); await click('[data-act=cur][data-v=BDT]'); await page.waitForFunction(() => __rigsmith.get().settings.cur === 'BDT');
 await page.waitForTimeout(300); assert.ok(!(await page.locator('.sheet-card, #app').first().innerText()).toLowerCase().includes('github'), 'no github link in settings');
+assert.equal(await page.locator('.tabs, .hud').count(), 0, 'settings is a full page');
+await page.evaluate(() => { document.querySelector('[data-act=subback]')?.click(); });
+await page.waitForSelector('.tabs');
 // v1.2: zoomable workbench and tap-a-part details
 await page.evaluate(() => { const G = __rigsmith; G.get().money = 50000; for (const [slot, pid] of [['case', 'case:budget'], ['mobo', 'mobo:b450m'], ['cpu', 'cpu:r5-3600']]) { G.buy(pid); const it = G.get().inv.find(i => i.pid === pid && !G.isInstalled(i.uid)); if (!G.install(slot, it.uid, true)) throw new Error('setup ' + pid); } });
 await click('.tabs [data-v=bench]'); await click('[data-act=benchtab][data-v=build]'); await page.waitForSelector('#rigwrap');
@@ -96,7 +99,7 @@ assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement
 await click('[data-act=toggle][data-v=music]'); assert.equal(await page.evaluate(() => __rigsmith.get().settings.music), false);
 await page.evaluate(() => { const r = document.querySelector('[data-set=musicVol]'); r.value = 20; r.dispatchEvent(new Event('input', { bubbles: true })); });
 assert.equal(await page.evaluate(() => __rigsmith.get().settings.musicVol), 0.2);
-await shot('10-settings');
+await shot('10-settings'); await page.evaluate(() => { document.querySelector('[data-act=subback]')?.click(); }); await page.waitForSelector('.tabs');
 // new features render: quests, hall, used market, tune sheet
 for (const t of ['quests', 'hall', 'up']) { await click('.tabs [data-v=more]'); await click(`[data-act=moretab][data-v=${t}]`); await page.waitForTimeout(100); }
 await click('.tabs [data-v=shop]'); await click('[data-act=shopmode][data-v=used]'); await page.waitForSelector('[data-act=buyused]'); await shot('11-used');

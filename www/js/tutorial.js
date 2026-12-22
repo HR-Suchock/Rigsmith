@@ -19,7 +19,10 @@ const REN = `<svg viewBox="0 0 120 140" class="ren" aria-hidden="true">
 </svg>`;
 
 const STEPS = () => [
-  { text: "Hi, I'm Ren. I'll show you around Rigsmith. It takes about a minute.", tab: 'home' },
+  { text: "Hi, I'm Ren. First, your story. Your uncle passed away and left you his corner shop: a rusty bench, a soldering iron, an empty parts rack and a stack of unpaid bills.", tab: 'home' },
+  { text: 'What you have now: ' + G.fmt0(G.get().money) + ' in the till, one workbench, and a neighbourhood that needs a PC shop that actually listens.', tab: 'home' },
+  { text: 'What you have to do: take customer orders, buy parts, build or repair the PCs and deliver them. Finish story chapters in More > Story for rewards. Chapter 1 is: build and deliver 3 PCs.', tab: 'home' },
+  { text: 'Now let me show you how everything works.', tab: 'home' },
   { text: 'This is your cash, level and the game date. Mail holds customer messages and offers. The gear opens settings.', target: '.hud', tab: 'home' },
   { text: 'Customers post orders here. Accept one to see what they need. Contracts with companies pay more and need several PCs.', target: '.tabs [data-v=orders]', tab: 'orders' },
   { text: 'The order price is what the customer pays and also your parts budget. On the bench a bar shows how much is spent and how much is left.', target: '#main .card', tab: 'orders' },

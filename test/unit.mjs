@@ -18,7 +18,7 @@ assert.equal(boot({ ...v, gpu: null }).failure.code, 'NOGPU');
 assert.equal(benchmark(v, { oc: { cpu: 0.15, gpu: 0 }, lotCpu: 0, pasteQ: 1 }).outcome, 'burnout');
 assert.equal(benchmark(v, { oc: { cpu: 0.05, gpu: 0 }, lotCpu: 0, pasteQ: 1 }).outcome, 'crash');
 // v1.1: OS, dead parts, fans, wifi, style
-assert.equal(boot({ ...v, os: null }).failure.code, 'NOOS');
+assert.equal(boot({ ...v, os: null }).needOS, true);
 assert.equal(boot({ ...v, drives: v.drives.map(d => ({ ...d, bad: true })) }).failure.code, 'DEAD');
 assert.ok(fitReason({ ...v, case: BY_ID['case:itx'] }, 'fan', PARTS.find(p => p.cat === 'fan')) !== undefined);
 assert.ok(fitReason({ ...v, fans: Array(20).fill(PARTS.find(p => p.cat === 'fan')) }, 'fan', PARTS.find(p => p.cat === 'fan')), 'no free fan mounts');
