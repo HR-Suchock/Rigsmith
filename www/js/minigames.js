@@ -73,7 +73,7 @@ export const playCables = (opt = {}) => open('Connect the cables', 'Drag each co
 // ---------------------------------------------------------------- thermal paste
 // Draw with the paste like a pen: dots, lines, an X, a spiral. Hold still to make a bigger blob. Then mount the cooler
 // and see how it spreads. The tube comes from your rack; if you have none, buy one right here.
-export const playPaste = (opt = {}) => open('Apply thermal paste', 'Drag to draw with the paste. Hold still to make a bigger blob. Cover the chip, not the socket.', '<div class="pbuy2" hidden></div><canvas id="pc" width="300" height="300" class="msvg" aria-label="Processor"></canvas><div class="bar pgauge"><i id="pg"></i><u></u></div><div class="btns"><button class="btn" id="pr">Wipe</button><button class="btn primary" id="pm" disabled>Mount cooler</button></div>', (root, api) => {
+export const playPaste = (opt = {}) => open('Apply thermal paste', 'Drag to spread paste. Hold to make a bigger blob. Cover the chip only.', '<div class="pbuy2" hidden></div><canvas id="pc" width="300" height="300" class="msvg" aria-label="Processor"></canvas><div class="bar pgauge"><i id="pg"></i><u></u></div><div class="btns"><button class="btn" id="pr">Wipe</button><button class="btn primary" id="pm" disabled>Mount cooler</button></div>', (root, api) => {
   const cv = root.querySelector('#pc'), g = cv.getContext('2d'), IHS = { x: 60, y: 60, w: 180, h: 180 }, pg = root.querySelector('#pg'), shop = root.querySelector('.pbuy2');
   let have = opt.have !== false, dots = [], area = 0, down = false, last = null, hold0 = 0, phase = 'draw', spread = 0, cool = 0, raf, locked = !have;
   const IDEAL = 0.9 * IHS.w * IHS.h * 0.55; // paste area that just covers the chip once spread
@@ -96,15 +96,15 @@ export const playPaste = (opt = {}) => open('Apply thermal paste', 'Drag to draw
   draw(); cv.addEventListener('contextmenu', e => e.preventDefault());
   const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 300 / r.width, (e.clientY - r.top) * 300 / r.height]; };
   const add = (x, y, r) => { if (dots.length > 900) return; dots.push({ x, y, r }); area += Math.PI * r * r; gauge(); };
-  cv.addEventListener('pointerdown', e => { if (phase !== 'draw' || locked) return; const [x, y] = pos(e); down = true; last = [x, y]; hold0 = performance.now(); add(x, y, 3.2); cv.setPointerCapture(e.pointerId); play('tap'); });
-  cv.addEventListener('pointermove', e => { if (!down || phase !== 'draw') return; const [x, y] = pos(e), d = Math.hypot(x - last[0], y - last[1]); if (d < 3) return; hold0 = performance.now(); const n = Math.ceil(d / 3); for (let i = 1; i <= n; i++) add(last[0] + (x - last[0]) * i / n, last[1] + (y - last[1]) * i / n, 3.2); last = [x, y]; tickHold(60); play('hiss'); });
-  const up = () => { if (!down) return; down = false; last = null; root.querySelector('#pm').disabled = area < 40; const u = area / IDEAL; api.say(u < 0.25 ? 'Very little paste. Draw more.' : u < 0.45 ? 'A thin layer. A bit more.' : u < 1.1 ? 'Good amount. Mount the cooler when ready.' : 'That is a lot of paste.'); };
+  cv.addEventListener('pointerdown', e => { if (phase !== 'draw' || locked) return; const [x, y] = pos(e); down = true; last = [x, y]; hold0 = performance.now(); add(x, y, 3.2); cv.setPointerCapture(e.pointerId); loopOn('smear'); loopMove(0.2); });
+  cv.addEventListener('pointermove', e => { if (!down || phase !== 'draw') return; const [x, y] = pos(e), d = Math.hypot(x - last[0], y - last[1]); if (d < 3) return; hold0 = performance.now(); loopMove(Math.min(1, d / 14)); const n = Math.ceil(d / 3); for (let i = 1; i <= n; i++) add(last[0] + (x - last[0]) * i / n, last[1] + (y - last[1]) * i / n, 3.2); last = [x, y]; tickHold(60); play('hiss'); });
+  const up = () => { if (!down) return; down = false; last = null; loopOff(); root.querySelector('#pm').disabled = area < 40; const u = area / IDEAL; api.say(u < 0.25 ? 'Very little paste. Draw more.' : u < 0.45 ? 'A thin layer. A bit more.' : u < 1.1 ? 'Good amount. Mount the cooler when ready.' : 'That is a lot of paste.'); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   root.querySelector('#pr').onclick = () => { dots = []; area = 0; phase = 'draw'; spread = 0; cool = 0; gauge(); root.querySelector('#pm').disabled = true; api.say('Wiped clean with isopropyl alcohol. The paste you used is gone.'); play('whoosh'); };
   const showShop = () => {
     if (!opt.options || !opt.options.length) return; shop.hidden = false;
-    shop.innerHTML = `<p class="muted small"><b>No thermal paste in your rack.</b> Buy a tube to continue:</p>` + opt.options.map(o => `<button class="btn sm" data-p="${o.pid}">${o.name} · ${o.price}</button>`).join(' ');
-    shop.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; if (opt.buy(b.dataset.p)) { have = true; locked = false; shop.hidden = true; play('buy'); api.say('Tube bought. Draw your paste.'); } else { play('err'); api.say('Not enough cash for that one.'); } };
+    shop.innerHTML = `<select id="psel" aria-label="Choose a paste to buy">${opt.options.map(o => `<option value="${o.pid}">${o.name} · ${o.price}</option>`).join('')}</select><button class="btn sm primary" id="pbuy">Buy</button>`;
+    shop.onclick = e => { if (!e.target.closest('#pbuy')) return; if (opt.buy(shop.querySelector('#psel').value)) { have = true; locked = false; shop.hidden = true; play('buy'); api.say('Tube bought. Draw your paste.'); } else { play('err'); api.say('Not enough cash for that one.'); } };
   };
   if (!have) { showShop(); api.say('You need a tube of paste first.'); }
   root.querySelector('#pm').onclick = async e => {
@@ -121,7 +121,7 @@ export const playPaste = (opt = {}) => open('Apply thermal paste', 'Drag to draw
 
 // ---------------------------------------------------------------- screws (cross pattern)
 // Hold a screw to turn it. Stop in the green band: loose is wobbly, over-tightened strips the thread.
-export const playScrews = () => open('Mount it down', 'Tighten the screws in numbered order (a cross pattern). Yellow screws are still to do. Hold one to turn it and let go when it says snug. Done screws turn green.', '<svg viewBox="0 0 300 260" class="msvg" id="ss"></svg>', (root, api) => {
+export const playScrews = () => open('Mount it down', 'Tighten the screws in numbered order (a cross pattern). Hold a screw: yellow while turning, green when snug (let go there), red if over-tight.', '<svg viewBox="0 0 300 260" class="msvg" id="ss"></svg>', (root, api) => {
   const svg = root.querySelector('#ss'); const pos = [[70, 60], [230, 200], [230, 60], [70, 200]];
   svg.innerHTML = `<rect x="30" y="20" width="240" height="220" rx="12" fill="#2b323c" stroke="#46515f"/><rect x="100" y="80" width="100" height="100" rx="8" fill="#1a2028" stroke="#46515f"/><text x="150" y="134" text-anchor="middle" font-size="11" fill="#7d8b9a">COOLER PLATE</text>`;
   let next = 0, score = 0, wrong = 0; const tally = [];
@@ -132,7 +132,7 @@ export const playScrews = () => open('Mount it down', 'Tighten the screws in num
     svg.appendChild(gr);
     const arc = gr.querySelector('#a' + i), head = gr.querySelector('#h' + i); let p = 0, hold = false, t0 = 0, raf, locked = false;
     const arcPath = v => { const a = -Math.PI / 2 + v * Math.PI * 2 * 0.999, ex = x + 26 * Math.cos(a), ey = y + 26 * Math.sin(a); return v < 0.01 ? '' : `M${x} ${y - 26}A26 26 0 ${v > 0.5 ? 1 : 0} 1 ${ex} ${ey}`; };
-    const tick = () => { if (!hold) return; p = clamp((performance.now() - t0) / 1500, 0, 1); head.setAttribute('transform', `rotate(${p * 720} ${x} ${y})`); arc.setAttribute('d', arcPath(p)); arc.setAttribute('stroke', p < 0.92 ? '#f5c518' : '#ff6b6b'); if (p >= 0.65 && p < 0.92) api.say('Snug zone: let go now');  if (Math.floor(p * 12) !== tick.last) { tick.last = Math.floor(p * 12); play('screw'); } if (p >= 1) endHold(); else raf = requestAnimationFrame(tick); };
+    const tick = () => { if (!hold) return; p = clamp((performance.now() - t0) / 1500, 0, 1); head.setAttribute('transform', `rotate(${p * 720} ${x} ${y})`); arc.setAttribute('d', arcPath(p)); { const col = p < 0.65 ? '#f5c518' : p < 0.92 ? '#3ddc97' : '#ff6b6b'; arc.setAttribute('stroke', col); gr.querySelector('#t' + i).setAttribute('stroke', col); gr.querySelector('#t' + i).setAttribute('stroke-opacity', '.85'); } if (p >= 0.65 && p < 0.92) api.say('Snug zone: let go now');  if (Math.floor(p * 12) !== tick.last) { tick.last = Math.floor(p * 12); play('screw'); } if (p >= 1) endHold(); else raf = requestAnimationFrame(tick); };
     const endHold = () => {
       if (!hold) return; hold = false; cancelAnimationFrame(raf); if (locked) return;
       if (i !== next) { wrong++; api.say('Wrong order. Follow the numbers.'); play('err'); p = 0; head.setAttribute('transform', `rotate(0 ${x} ${y})`); arc.setAttribute('d', ''); return; }

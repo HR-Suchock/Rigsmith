@@ -152,7 +152,8 @@ export const viewOfIds = t => { const g = id => (id ? BY_ID[id] : null); return 
 export function benchExtra(b = S.build) {
   const lot = u => (u ? (hash('lot', u) % 1000) / 1000 : 0.5);
   const bi = b.bios || {}, cv = { silent: 6, balanced: 0, turbo: -5 }[bi.curve] || 0;
-  return { pasteQ: b.pasteQ, dust: b.dust, tidy: b.tidy, oc: b.oc, lotCpu: lot(b.cpu), lotGpu: lot(b.gpu), curveT: cv, fpsMul: (1 + (bi.drv || 0) * 0.02 - (bi.bad ? 0.1 : 0)) * (bi.rebar ? 1.03 : 1), ramMul: bi.xmp ? 1.04 : 1 };
+  const mq = b.mq || {};
+  return { pasteQ: b.pasteQ * (0.9 + 0.1 * (mq.screws ?? 0.85)) / 0.985, dust: b.dust, tidy: b.tidy, oc: b.oc, lotCpu: lot(b.cpu), lotGpu: lot(b.gpu), curveT: cv, fpsMul: (1 + (bi.drv || 0) * 0.02 - (bi.bad ? 0.1 : 0)) * (bi.rebar ? 1.03 : 1) * (0.96 + 0.04 * (mq.gpu ?? 0.85)) / 0.994 * (0.985 + 0.015 * (mq.m2 ?? 0.85)) / 0.998 * (0.99 + 0.01 * (mq.wifi ?? 0.85)) / 0.9985, ramMul: bi.xmp ? 1.04 : 1 };
 }
 export function install(slot, uid, force = false) {
   const b = S.build, it = invItem(uid), part = partOf(it);
@@ -163,7 +164,7 @@ export function install(slot, uid, force = false) {
   if (slot !== 'case' && slot !== 'mobo' && pend.some(x => x.id === 'screws')) { toast('Screw the board in first', 'bad'); sfx('err'); return false; }
   if (slot === 'cooler' && pend.some(x => x.id === 'paste')) { toast('Apply thermal paste before the cooler', 'bad'); sfx('err'); return false; }
   const wasCables = !!(asmOf(b).cables && b.psu), replaced = !MULTI.includes(slot) && !!b[slot];
-  b.powered = false; b.leds = null; if (['mobo', 'cpu', 'gpu'].includes(slot)) b.oc = { cpu: 0, gpu: 0 }; resetAsm(slot);
+  b.powered = false; b.leds = null; if (['mobo', 'cpu', 'gpu'].includes(slot)) b.oc = { cpu: 0, gpu: 0 }; if (b.mq) { const mk = { gpu: 'gpu', net: 'wifi', mobo: 'screws', case: 'screws', cooler: 'screws', drive: 'm2' }[slot]; if (mk) delete b.mq[mk]; } resetAsm(slot);
   if (MULTI.includes(slot)) b[key(slot)].push(uid); else b[slot] = uid;
   if (slot === 'cpu') b.pasteQ = 0.85;
   const ej = pruneBuild();
@@ -185,9 +186,11 @@ export function asmSteps(v = view(), b = S.build) {
   ];
 }
 export const asmPending = () => asmSteps().filter(x => x.need && !x.done);
+export function setMini(k, q) { const b = S.build; b.mq = b.mq || {}; b.mq[k] = Math.max(0, Math.min(1, q)); save(false); }
 export function doneAsm(id, q) {
   const a = asmOf(S.build); a[id] = true;
   if (id === 'cables') S.build.tidy = Math.max(0, Math.min(1, q));
+  if (id === 'screws') setMini('screws', q);
   S.build.powered = false; save();
 }
 export function pruneBuild() {
@@ -201,7 +204,7 @@ export function pruneBuild() {
   return out;
 }
 export function remove(slot, uid) {
-  const b = S.build; b.powered = false; b.leds = null; if (['mobo', 'cpu', 'gpu'].includes(slot)) b.oc = { cpu: 0, gpu: 0 }; resetAsm(slot);
+  const b = S.build; b.powered = false; b.leds = null; if (['mobo', 'cpu', 'gpu'].includes(slot)) b.oc = { cpu: 0, gpu: 0 }; if (b.mq) { const mk = { gpu: 'gpu', net: 'wifi', mobo: 'screws', case: 'screws', cooler: 'screws', drive: 'm2' }[slot]; if (mk) delete b.mq[mk]; } resetAsm(slot);
   if (MULTI.includes(slot)) b[key(slot)] = b[key(slot)].filter(u => u !== uid); else b[slot] = null;
   const ej = pruneBuild();
   if (slot === 'cpu') b.pasteQ = 0.85;
@@ -239,10 +242,12 @@ export function pcValue(v, bm) {
   const mood = 0.92 + (hash('pcd', day()) % 1000) / 1000 * 0.25;
   return Math.round((base + bm.score * 0.12 + bm.style * 25) * mood);
 }
-export function sellBuild() {
+export function sellBuild(mode = 'std') {
   const v = view(), bm = benchmark(v, benchExtra());
   if (!bm.ok || bm.outcome !== 'stable') return fail('Make the PC boot and pass a benchmark first');
   let val = pcValue(v, bm); const hot = hotInBuild();
+  const M = { quick: [0.85, 0], std: [1, 0.15], top: [1.12, 0.35] }[mode] || [1, 0.15]; val = Math.round(val * M[0]);
+  if (mode !== 'quick' && Math.random() < M[1] && !hot) { val = Math.round(val * 0.88); toast('The buyer haggled the price down', 'warn'); }
   if (hot) { heatUp(8 * hot); if (Math.random() < 0.4) { val = Math.round(val * 0.5); addRep(-4); toast('Buyer spotted a flagged serial and haggled hard', 'warn'); } }
   consumeBuild();
   earn(val, 20 + Math.round(bm.score / 150)); S.stats.pcsSold++; questEvent('sellpc', 1); addRep(1);

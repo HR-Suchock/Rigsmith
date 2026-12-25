@@ -127,17 +127,19 @@ export function loopOn(kind) {
   const f = ctx.createBiquadFilter(), g = ctx.createGain(), nodes = [src, f, g]; g.gain.value = 0.0001;
   if (kind === 'air') { f.type = 'bandpass'; f.frequency.value = 4200; f.Q.value = 0.7; }
   else if (kind === 'brush') { f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.5; }
+  else if (kind === 'smear') { f.type = 'lowpass'; f.frequency.value = 1100; f.Q.value = 0.2; }
   else { f.type = 'lowpass'; f.frequency.value = 700; f.Q.value = 1.2; }
   src.connect(f); f.connect(g); g.connect(sfxG); src.start(t, Math.random() * 0.5);
   let hum = null;
   if (kind === 'vac') { hum = ctx.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = 95; const hg = ctx.createGain(); hg.gain.value = 0.05; const hf = ctx.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 420; hum.connect(hf); hf.connect(hg); hg.connect(g); hum.start(t); nodes.push(hum, hg, hf); }
   LP = { kind, src, f, g, hum, nodes };
-  g.gain.linearRampToValueAtTime(kind === 'vac' ? 0.28 : 0.04, t + 0.05);
+  g.gain.linearRampToValueAtTime(kind === 'vac' ? 0.28 : kind === 'smear' ? 0.02 : 0.04, t + 0.05);
 }
 export function loopMove(level) {
   if (!LP || !ctx) return; const t = ctx.currentTime, l = Math.max(0, Math.min(1, level)), k = LP.kind;
   if (k === 'air') { LP.g.gain.setTargetAtTime(0.12 + l * 0.2, t, 0.03); LP.f.frequency.setTargetAtTime(3400 + l * 3000, t, 0.05); }
   else if (k === 'brush') { LP.g.gain.setTargetAtTime(0.02 + l * 0.22, t, 0.04); LP.f.frequency.setTargetAtTime(1800 + l * 2600, t, 0.05); }
+  else if (k === 'smear') { LP.g.gain.setTargetAtTime(0.012 + l * 0.1, t, 0.07); LP.f.frequency.setTargetAtTime(800 + l * 1300, t, 0.08); }
   else { LP.g.gain.setTargetAtTime(0.22 + l * 0.14, t, 0.1); LP.f.frequency.setTargetAtTime(500 + l * 700, t, 0.1); if (LP.hum) LP.hum.frequency.setTargetAtTime(90 + l * 55, t, 0.15); }
 }
 export function loopOff(now) {

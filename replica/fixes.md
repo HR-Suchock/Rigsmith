@@ -98,3 +98,12 @@ Evidence: ads/monetisation theme, several reviews, two sources (thin).
 - Operating system is chosen at first boot or in BIOS (no longer a case slot). Wi-Fi slot on the board. Debug LEDs go red at the failing part.
 - Thermal paste must be owned (quick-buy in the game), freehand drawing. Overclock resets when the board, CPU or GPU changes.
 - Bank statement and payment warning SMS in the inbox. Black market chips coloured by kind. More cases and parts (1,170+ parts).
+
+## v1.8.1
+- Removed the ring pulses around the home chip. Pages keep their scroll position after buying or pressing buttons.
+- Screws: ring is yellow while turning, green in the snug zone, red when over-tight.
+- Paste game fits the screen; buying paste is a compact dropdown; smooth smear sound while drawing.
+- Sell this PC now sells the bench PC with three offers (quick, standard, enthusiast).
+- Shop opens faster (fewer rows first, cached fit checks, lazy rows).
+- Mini-games change performance a little: screws (cooler contact, temps), GPU seating, M.2 and Wi-Fi fitting, plus paste, cables and dust as before.
+- Parts show brand colour, short logo tag and price-tier pips. New super tower cases, workstation CPUs/GPUs and bargain parts (1,193 total).

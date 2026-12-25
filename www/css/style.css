@@ -444,3 +444,13 @@ html,body,button,[data-act],.slot,.cat,.seg button{touch-action:manipulation}
 #app.full .subhead{position:sticky;top:0;z-index:5;background:var(--bg);padding-top:calc(env(safe-area-inset-top,0px) + 8px)}
 #app.full main{padding-top:0;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
 .ospR{padding:4px 8px;margin-bottom:3px}.ospL{scrollbar-width:thin;scrollbar-color:#5b8fd0 transparent;-webkit-overflow-scrolling:touch}.ospH small{display:none}
+
+main,main *{overflow-anchor:none}
+.ringp{display:none!important}
+
+.pbuy2 select{flex:1;min-width:0;height:36px;border-radius:10px;background:#0f1722;color:var(--text);border:1px solid var(--border);padding:0 8px}
+.mini-card canvas#pc{width:auto;max-width:100%;max-height:min(40vh,300px);margin:0 auto;aspect-ratio:1}
+.mini-card{max-height:calc(100dvh - 24px);overflow-y:auto}
+.mini-card .btns{margin-top:6px}
+
+.part{content-visibility:auto;contain-intrinsic-size:auto 96px}

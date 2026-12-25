@@ -408,6 +408,27 @@ F('f140', 'Noctua NF-A14 PWM 140 mm', 28, 0.055, false, 19);
 
 O('win-edu', 'Windows 11 Education', 60, true);
 
+
+// ---- v1.8.1: super towers, workstation power and bargain-bin parts
+CS('super1000', 'Corsair 1000D Super Tower', 520, ['ITX', 'mATX', 'ATX'], 520, 190, [240, 280, 360, 480], 'ATX', 0.8, '#1d2128', { fans: 6, glass: true });
+CS('o11xl', 'Lian Li O11 Dynamic XL Showcase', 280, ['ITX', 'mATX', 'ATX'], 480, 167, [240, 280, 360, 480], 'ATX', 0.82, '#e8e8ec', { fans: 3, glass: true });
+CS('coreW', 'Thermaltake Core W200 Twin Tower', 620, ['ITX', 'mATX', 'ATX'], 500, 200, [240, 280, 360, 480], 'ATX', 0.74, '#16191e', { fans: 8, glass: true });
+CS('aquarium', 'NZXT H9 Flow Aquarium', 160, ['ITX', 'mATX', 'ATX'], 435, 165, [240, 280, 360], 'ATX', 0.85, '#f0f0f0', { fans: 4, glass: true });
+CS('crate', 'Cardboard Test Bench Crate', 8, ['ITX', 'mATX', 'ATX'], 330, 150, [], 'ATX', 1.3, '#a98d62', { fans: 0 });
+G('gt710', 'NVIDIA GeForce GT 710 1GB', 45, 145, 19, 2, 1);
+G('r5-230', 'AMD Radeon R5 230 1GB', 35, 140, 19, 2, 1);
+G('gt730', 'NVIDIA GeForce GT 730 2GB', 55, 145, 25, 3, 2);
+G('rtx5090d', 'NVIDIA GeForce RTX 5090 Founders OC 32GB', 2400, 360, 650, 118, 32);
+G('rtxtitan', 'NVIDIA Titan Ada Workstation 48GB', 3200, 340, 600, 112, 48);
+C('ath3000g', 'AMD Athlon 3000G', 45, 'AM4', 2, 4, 35, 14, 12);
+C('cel-g6900', 'Intel Celeron G6900', 50, 'LGA1700', 2, 2, 46, 13, 10);
+C('pen-g7400', 'Intel Pentium Gold G7400', 70, 'LGA1700', 2, 4, 46, 19, 15);
+C('i9-14900ks', 'Intel Core i9-14900KS', 690, 'LGA1700', 24, 32, 253, 98, 99);
+C('tr-7980x', 'AMD Ryzen Threadripper 7980X', 4900, 'AM5', 64, 128, 350, 120, 130);
+U('2000t', 'Seasonic Prime PX-2000 2000W 80+ Platinum', 520, 2000, 'Platinum');
+U('300b', 'Generic 300W Bronze', 22, 300, 'Bronze');
+R('d5-256-5600', 'Kingston Fury Renegade 256GB (4x64) DDR5-5600', 1200, 'DDR5', 256, 4, 5600);
+R('d3ish-4-2133', 'Value DDR4 4GB 2133', 12, 'DDR4', 4, 1, 2133);
 export const PARTS = list;
 export const BY_ID = Object.fromEntries(list.map(p => [p.id, p]));
 export let clock = () => Infinity; export const setClock = f => { clock = f; };
